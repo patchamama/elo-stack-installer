@@ -108,9 +108,11 @@ function spinWrap(fn) {
     res.then(done, done); return res;
   };
 }
+// Image cache folder chosen by the user, remembered in this browser (localStorage) and sent with every request.
+const cacheHdr = () => { const d = localStorage.getItem('eloCacheDir'); return d ? { 'X-Cache-Dir': encodeURIComponent(d) } : {}; };
 const api = async (u, body) => {
   try {
-    const r = await fetch('/api' + u, body === undefined ? {} : { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) }), tx = await r.text();
+    const r = await fetch('/api' + u, body === undefined ? { headers: cacheHdr() } : { method:'POST', headers:{'Content-Type':'application/json', ...cacheHdr()}, body: JSON.stringify(body) }), tx = await r.text();
     try { return JSON.parse(tx); } catch { return { ok:false, error: /^\s*</.test(tx) ? `The installer answered HTTP ${r.status} (not JSON) for ${u} — it is probably an older version or was restarted: restart it and reload this page.` : tx.slice(0, 300) }; }
   } catch (e) { return { ok:false, error:e.message }; }
 };
@@ -738,18 +740,49 @@ function registry() {
   vaultGet('reg-user').then(v => { if (v && !$('r-user').value) $('r-user').value = v; });
   vaultGet('reg-secret').then(v => { if (v && !$('r-secret').value) $('r-secret').value = v; });
 }
+// Cache folder selector (also usable without registry access: versions are then taken from this folder).
+const cacheDirRow = () => `<div class="row" style="margin-top:8px;gap:6px"><label style="margin:0">${t('i.cacheDir')}</label>
+  <input id="cache-dir" style="flex:1;min-width:220px" value="${esc(localStorage.getItem('eloCacheDir') || '')}" placeholder="${esc(t('i.cacheDirPh'))}" onkeydown="if(event.key==='Enter')setCacheDir()">
+  <button class="btn small" onclick="setCacheDir()">${t('i.cacheDirApply')}</button><button class="btn small" onclick="setCacheDir('')">${t('i.cacheDirReset')}</button></div>
+  <div id="cache-dir-msg" class="muted"></div>`;
+async function cacheDirStatus() {
+  const m = $('cache-dir-msg'); if (!m) return; m.dataset.done = '1';
+  const r = await api('/cache/dir'); if (!$('cache-dir-msg')) return;
+  m.innerHTML = !r.ok ? `<span class="tbad">${esc(r.error)}</span>` : r.invalid ? `<span class="tbad">${t('i.cacheDirBad')}</span>`
+    : `${esc(r.dir)} — ${t('i.cacheDirInfo', { n: r.images })}${r.exists ? '' : ' (' + t('i.cacheDirNew') + ')'}`;
+}
+// Re-read what the (new) cache folder holds and refresh the availability view.
+async function reloadCacheState() {
+  if (!W.inv) return;
+  const inv = await api('/local-inventory');
+  if (inv?.ok) {
+    if (W.inv.source === 'local') W.inv = inv;
+    else for (const r of W.inv.repos) for (const e of r.tags) e.cached = false;
+    if (W.inv.source !== 'local') for (const r of inv.repos) for (const tg of r.tags) { const e = (W.inv.repos.find(x => x.name === r.name)?.tags || []).find(x => x.tag === tg.tag); if (e) { if (tg.cached) e.cached = true; if (tg.local) e.local = true; } }
+    W.inv.manifests = { ...(W.inv.manifests || {}), ...(inv.manifests || {}) };
+  }
+  CACHE.containers = null; availability();
+}
+async function setCacheDir(v) {
+  const val = (v === undefined ? $('cache-dir').value : v).trim();
+  if (val) localStorage.setItem('eloCacheDir', val); else localStorage.removeItem('eloCacheDir');
+  if ($('local-card')) await localCard();
+  if ($('avail')) { const i = $('cache-dir'); if (i) i.value = val; await reloadCacheState(); }
+  cacheDirStatus();
+}
 // Local images (Docker + local cache) are read as soon as the page opens; choosing them skips the registry.
 async function localCard() {
   const el = $('local-card'); if (!el) return;
   const inv = W.localInv = await api('/local-inventory');
   const tags = inv.ok ? (inv.repos.find(r => r.name === 'server')?.tags || []).filter(x => /^v\d+-\d/.test(x.tag)).sort((a, b) => compareTags(a.tag, b.tag)) : [];
-  if (!tags.length) { el.innerHTML = `<b>${t('g.localTitle')}</b> <span class="muted">${esc(inv.error || t('g.noLocal'))}</span>`; return; }
+  if (!tags.length) { el.innerHTML = `<b>${t('g.localTitle')}</b> <span class="muted">${esc(inv.error || t('g.noLocal'))}</span>${cacheDirRow()}`; cacheDirStatus(); return; }
   const sel = W.inv?.source === 'local';
   el.innerHTML = `<div class="row"><b>${t('g.localTitle')}</b><span class="muted">${t('g.localFound', { n: tags.length })}</span>
     ${sel ? `<span class="tok right">✔ ${t('g.localSelected')}</span>` : ''}<button class="btn ${sel ? '' : 'primary'} small ${sel ? '' : 'right'}" onclick="useLocal()">${t('g.local')}</button></div>
     <div style="margin-top:6px">${tags.map(x => `<span class="row" style="gap:6px;margin:3px 14px 3px 0;display:inline-flex"><span class="dot ok"></span><b>${esc(x.tag)}</b> <span class="muted">${x.local ? t('i.inDocker') : t('i.cachedShort')}</span></span>`).join('')}</div>
     <div class="muted" style="margin-top:6px">${t('g.localNote')}</div>
-    ${Object.keys(inv.manifests || {}).length ? `<div class="muted" style="margin-top:4px">📄 ${t('g.manifests', { list: Object.values(inv.manifests).map(m => esc(m.eloTag) + ' (+ iSearch ' + esc(m.searchTag) + ')').join(', ') })}</div>` : ''}`;
+    ${Object.keys(inv.manifests || {}).length ? `<div class="muted" style="margin-top:4px">📄 ${t('g.manifests', { list: Object.values(inv.manifests).map(m => esc(m.eloTag) + ' (+ iSearch ' + esc(m.searchTag) + ')').join(', ') })}</div>` : ''}${cacheDirRow()}`;
+  cacheDirStatus();
 }
 // Offline: the manifest saved with the cache tells which iSearch goes with a version.
 function applyManifest() {
@@ -800,6 +833,7 @@ function images() {
   </div>
   <div class="card"><div class="row"><b>${t('i.avail')}</b><button class="btn small" onclick="openCache('cache','avail-cache-msg')" title="${esc(t('k.openCache'))}">📂 ${t('k.openCache')}</button><button id="save-cache-btn" class="btn small right" onclick="saveCache()">${t('i.saveCache')}</button></div>
     <div id="avail-cache-msg" class="muted"></div>
+    ${cacheDirRow()}
     <div id="avail" style="margin-top:8px"></div><div id="cache-job"></div></div>
   <div class="card"><b>${t('i.all')}</b> <span class="muted">(${W.inv.repos.length})</span>
     <div class="tablewrap"><table><tr><th>${t('i.image')}</th><th>${t('i.latest')}</th><th>${t('i.size')}</th><th>${t('i.updated')}</th><th>${t('i.base')}</th><th>${t('i.pulls')}</th><th></th></tr>
@@ -812,6 +846,7 @@ function images() {
 // Per image of the selected version: in Docker (green), in the local cache (blue), or to download (grey).
 function availability() {
   const el = $('avail'); if (!el) return;
+  const cm = $('cache-dir-msg'); if (cm && !cm.dataset.done) cacheDirStatus();
   const svcs = ['server', 'ix-setup', 'ix-import', 'tr2', ...(W.cfg.as ? ['as'] : []), ...(W.cfg.flows ? ['flows', 'flows-worker'] : [])];
   const find = (n, tg) => (W.inv.repos.find(r => r.name === n)?.tags || []).find(x => x.tag === tg) || {};
   const rows = [...svcs.map(n => [n, W.cfg.ELO_TAG]), ['search', W.cfg.ELO_SEARCH_TAG]].map(([n, tg]) => {
@@ -831,9 +866,7 @@ function markCached(ref) {
 }
 function saveCache() {
   runJob('/cache/save', { ELO_TAG: W.cfg.ELO_TAG, ELO_SEARCH_TAG: W.cfg.ELO_SEARCH_TAG }, $('cache-job'), async () => {
-    const inv = await api('/local-inventory');
-    if (inv?.ok) { if (W.inv.source === 'local') W.inv = inv; else for (const r of inv.repos) for (const tg of r.tags) { const e = (W.inv.repos.find(x => x.name === r.name)?.tags || []).find(x => x.tag === tg.tag); if (e) { if (tg.cached) e.cached = true; if (tg.local) e.local = true; } } }
-    CACHE.containers = null; availability();
+    await reloadCacheState();
   }, line => { const m = /^(?:saved|cached)\s+(\S+)/.exec(line); if (m) { markCached(m[1]); availability(); } });
 }
 

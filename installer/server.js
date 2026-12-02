@@ -50,8 +50,9 @@ const cacheRef = file => file.replace(/\.tar$/, '').replace(/~/g, '/').replace(/
 // Images present in Docker and in the local cache (backup/*.tar) of the Linux environment.
 async function localImages() {
   await x.detect();
-  const out = await x.sh(`docker images --format '{{.Repository}}:{{.Tag}}|{{.Size}}' 2>/dev/null; echo "__TAR__"; ` +
-    `ls -l --time-style=+%F ${x.shq(x.eloDir() + '/backup')}/*.tar 2>/dev/null | awk '{print $5"|"$6"|"$7}'`, 120);
+  // timeout: a slow or stopped Docker engine must not hide what the cache folder holds (offline use).
+  const out = await x.sh(`timeout 20 docker images --format '{{.Repository}}:{{.Tag}}|{{.Size}}' 2>/dev/null; echo "__TAR__"; ` +
+    `ls -l --time-style=+%F ${x.shq(cacheDir())}/*.tar 2>/dev/null | awk '{print $5"|"$6"|"$7}'`, 120);
   const [d, t] = out.split('__TAR__');
   const docker = Object.fromEntries(d.split('\n').map(s => s.trim()).filter(s => s.includes('|')).map(s => s.split('|')));
   const tars = (t || '').split('\n').map(s => s.trim()).filter(Boolean).map(l => { const [size, date, f] = l.split('|'); const file = path.posix.basename(f); return { file, ref: cacheRef(file), size: Number(size), date }; });
@@ -59,6 +60,21 @@ async function localImages() {
 }
 const app = express();
 app.use(express.json({ limit: '5mb' }));
+// Image cache folder chosen in the browser (localStorage "eloCacheDir" -> X-Cache-Dir header); default: backup/ next to elo.sh.
+const { AsyncLocalStorage } = require('async_hooks');
+const reqCtx = new AsyncLocalStorage();
+function cacheDirFrom(raw) {
+  let p; try { p = decodeURIComponent(String(raw || '')).trim(); } catch { return null; }
+  if (!p || p.length > 500 || /[\u0000-\u001f]/.test(p)) return null;
+  if (/^[A-Za-z]:[\\/]/.test(p)) { if (!x.IS_WIN) return null; p = x.toLinux(p); }   // Windows path -> path inside WSL
+  if (!p.startsWith('/')) return null;
+  p = p.replace(/\/+/g, '/').replace(/\/$/, '');
+  return p || null;
+}
+app.use('/api', (req, res, next) => reqCtx.run({ cacheDir: cacheDirFrom(req.get('x-cache-dir')) }, next));
+const cacheOverride = () => reqCtx.getStore()?.cacheDir || null;
+const cacheDir = () => cacheOverride() || x.eloDir() + '/backup';
+const cacheEnv = () => cacheOverride() ? `export ELO_CACHE_DIR=${x.shq(cacheOverride())}; ` : '';
 app.use(express.static(path.join(__dirname, 'public')));
 const wrap = fn => async (req, res) => { try { res.json(await fn(req, res)); } catch (e) { res.json({ ok: false, error: e.message }); } };
 
@@ -76,7 +92,7 @@ const portsOf = e => ({ server: +e?.PORT_SERVER || 9090, as: +e?.PORT_AS || 9060
 
 // Run elo.sh (CRLF-safe copy) with optional environment, for the current (or given) instance.
 const elo = async (args, env = {}, t = 600) => { await x.detect(); return x.sh(
-  `export ELO_DIR=${x.shq(x.eloDir())}; export ELO_INSTANCE=${instOf(env.ELO_INSTANCE)}; ${Object.entries(env).filter(([k, v]) => k !== 'ELO_INSTANCE' && v !== undefined && v !== '').map(([k, v]) => `export ${k}=${x.shq(v)}; `).join('')}` +
+  `export ELO_DIR=${x.shq(x.eloDir())}; export ELO_INSTANCE=${instOf(env.ELO_INSTANCE)}; ${cacheEnv()}${Object.entries(env).filter(([k, v]) => k !== 'ELO_INSTANCE' && v !== undefined && v !== '').map(([k, v]) => `export ${k}=${x.shq(v)}; `).join('')}` +
   `E=$(mktemp /tmp/elo-XXXXXX); tr -d '\\r' < "$ELO_DIR/elo.sh" > $E; bash $E ${args}`, t); };
 
 // Env file of an instance (local file; on an SSH target read remotely).
@@ -261,7 +277,7 @@ app.get('/api/local-inventory', wrap(async () => {
   // Manifests written next to the images by "Save in the local cache": stack configuration available offline.
   const manifests = {};
   try {
-    const out = await x.sh(`for f in ${x.shq(x.eloDir() + '/backup')}/manifest-*.json; do [ -f "$f" ] && { echo __M__; cat "$f"; }; done 2>/dev/null`, 60);
+    const out = await x.sh(`for f in ${x.shq(cacheDir())}/manifest-*.json; do [ -f "$f" ] && { echo __M__; cat "$f"; }; done 2>/dev/null`, 60);
     for (const part of out.split('__M__').map(s => s.trim()).filter(Boolean)) { try { const m = JSON.parse(part); if (m.eloTag) manifests[m.eloTag] = m; } catch {} }
   } catch {}
   return { ok: true, generated: new Date().toISOString(), repos, source: 'local', manifests };
@@ -274,7 +290,7 @@ app.post('/api/cache/save', wrap(async req => {
   await x.detect(); await x.deployRemote();
   // A throw-away instance ("elocache") carries the versions, so no installation's configuration is touched.
   return x.startJob('cache', `export ELO_DIR=${x.shq(x.eloDir())} ELO_INSTANCE=elocache ELO_TAG=${x.shq(ELO_TAG)} ELO_SEARCH_TAG=${x.shq(ELO_SEARCH_TAG)}
-export CACHE_SOURCES=${x.shq(cacheSourcesEnv())}
+${cacheEnv()}export CACHE_SOURCES=${x.shq(cacheSourcesEnv())}
 cd "$ELO_DIR"; E=$(mktemp /tmp/elo-XXXXXX); tr -d '\\r' < elo.sh > $E
 echo "__STEP__ Saving ELO ${ELO_TAG} (+ iSearch ${ELO_SEARCH_TAG}) into the local cache"
 bash $E cache; rc=$?
@@ -387,7 +403,7 @@ app.post('/api/install', wrap(async req => {
   // The run is kept in last-run-<instance>.log (also read after a failure or a restart): steps, every check and, at the end,
   // the diagnosis of every container (out of memory, port conflict, exit codes) with a final __SUMMARY__ line.
   return x.startJob('install', `
-export ELO_DIR=${x.shq(x.eloDir())}; cd "$ELO_DIR"; E=$(mktemp /tmp/elo-XXXXXX); tr -d '\\r' < elo.sh > $E
+export ELO_DIR=${x.shq(x.eloDir())}; ${cacheEnv()}cd "$ELO_DIR"; E=$(mktemp /tmp/elo-XXXXXX); tr -d '\\r' < elo.sh > $E
 ${exports}
 LAST="$ELO_DIR/last-run-$ELO_INSTANCE.log"; : > "$LAST"
 step() { echo "__STEP__ $*"; }
@@ -612,7 +628,7 @@ app.post('/api/backup', wrap(async req => {
   const images = (req.body?.images || []).filter(i => /^[\w./:-]+$/.test(i));
   if (!images.length) throw new Error('no images');
   await x.detect();
-  return x.startJob('backup', `set -e; d=${x.shq(x.eloDir() + '/backup')}; mkdir -p "$d"
+  return x.startJob('backup', `set -e; d=${x.shq(cacheDir())}; mkdir -p "$d"
 for i in ${images.map(x.shq).join(' ')}; do f="$d/$(echo "$i" | tr '/:' '~@').tar"; echo "__STEP__ saving $i"; docker save -o "$f" "$i"; ls -lh "$f" | awk '{print "saved", $5, $9}'; done
 echo "__STEP__ Done"`);
 }));
@@ -692,7 +708,7 @@ app.use('/help/docs', express.static(DOCS_DIR, { index: false }));
 app.get('/api/images', wrap(async () => {
   const out = await x.sh(`echo "__IMG__"; docker images --format '{{json .}}' 2>/dev/null
 echo "__USED__"; docker ps -a --format '{{.Image}}|{{.Names}}|{{.State}}' 2>/dev/null
-echo "__TAR__"; ls -l --time-style=+%F ${x.shq(x.eloDir() + '/backup')}/*.tar 2>/dev/null | awk '{print $5"|"$6"|"$7}'`, 120);
+echo "__TAR__"; ls -l --time-style=+%F ${x.shq(cacheDir())}/*.tar 2>/dev/null | awk '{print $5"|"$6"|"$7}'`, 120);
   const sect = n => (out.split(`__${n}__`)[1] || '').split(/__[A-Z]+__/)[0].split('\n').map(s => s.trim()).filter(Boolean);
   const used = {};
   for (const l of sect('USED')) { const [img, name, st] = l.split('|'); (used[img] ||= []).push(`${name} (${st})`); }
@@ -705,12 +721,21 @@ echo "__TAR__"; ls -l --time-style=+%F ${x.shq(x.eloDir() + '/backup')}/*.tar 2>
   try { const d = path.join(require('./provision').VM_DIR, 'cache'); vmImages = fs.readdirSync(d).map(f => ({ file: f, size: fs.statSync(path.join(d, f)).size, date: fs.statSync(path.join(d, f)).mtime.toISOString().slice(0, 10) })); } catch {}
   return { ok: true, images, backups, vmImages };
 }));
+// Effective cache folder, whether the browser's choice was accepted, and how many image archives it holds.
+app.get('/api/cache/dir', wrap(async req => {
+  await x.detect();
+  const raw = String(req.get('x-cache-dir') || '').trim(), dir = cacheDir();
+  const out = await x.sh(`d=${x.shq(dir)}; [ -d "$d" ] && echo yes || echo no; ls "$d"/*.tar 2>/dev/null | wc -l`, 180);
+  const [ex, n] = out.trim().split('\n');
+  if (ex !== 'yes' && ex !== 'no') throw new Error('could not read the cache folder (no answer from the Linux environment)');
+  return { ok: true, dir, custom: !!cacheOverride(), invalid: !!raw && !cacheOverride(), exists: ex === 'yes', images: Number(n) || 0 };
+}));
 // Delete image archives (.tar) of the local cache (backup/).
 app.post('/api/cache/delete', wrap(async req => {
   const files = (req.body?.files || []).map(f => path.posix.basename(String(f))).filter(f => /^[\w.~@+-]+\.tar$/.test(f));
   if (!files.length) throw new Error('no files');
   await x.detect();
-  const out = await x.sh(`cd ${x.shq(x.eloDir() + '/backup')} && for f in ${files.map(x.shq).join(' ')}; do rm -f -- "$f" && echo "deleted $f"; done`, 120);
+  const out = await x.sh(`cd ${x.shq(cacheDir())} && for f in ${files.map(x.shq).join(' ')}; do rm -f -- "$f" && echo "deleted $f"; done`, 120);
   return { ok: true, out: out.trim() };
 }));
 
@@ -769,7 +794,7 @@ app.post('/api/images/load', wrap(async req => {
   const file = path.posix.basename(String(req.body?.file || ''));
   if (!/\.tar$/.test(file)) throw new Error('bad file');
   await x.detect();
-  return x.startJob('load', `docker load -i ${x.shq(x.eloDir() + '/backup/' + file)}`);
+  return x.startJob('load', `docker load -i ${x.shq(cacheDir() + '/' + file)}`);
 }));
 
 // ── All containers (ELO and others) with details; single-container actions ──
@@ -817,6 +842,16 @@ app.post('/api/optional', wrap(async req => {
 
 // ── Open folders: logs, archive files, data (Docker volumes) ────────────────
 app.post('/api/open', wrap(async req => {
+  if (req.body?.what === 'cache' && cacheOverride()) {
+    const lp = cacheOverride(); await x.detect();
+    if (!x.IS_WIN || x.getMode() === 'ssh') return { ok: true, linuxPath: lp, note: x.getMode() === 'ssh' ? 'on the SSH target' : undefined };
+    await x.sh(`mkdir -p ${x.shq(lp)}`, 120);
+    const m = /^\/mnt\/([a-z])(\/.*)?$/.exec(lp);
+    const win = m ? `${m[1].toUpperCase()}:${(m[2] || '\\').replace(/\//g, '\\')}` : `\\\\wsl.localhost\\${x.getDistro()}${lp.replace(/\//g, '\\')}`;
+    const cmd = `Start-Process explorer.exe -ArgumentList '${win.replace(/'/g, "''")}'`;
+    if (x.getMode() === 'wsl-user') await x.getSeatLib().runAsUser(cmd, 60); else await x.ps(cmd);
+    return { ok: true, path: win, linuxPath: lp };
+  }
   // Local package caches are plain folders: the ELO image cache (backup/) and the VM cloud-image cache.
   const folder = { cache: path.join(ELO, 'backup'), vmcache: path.join(require('./provision').VM_DIR, 'cache') }[req.body?.what];
   if (folder) {

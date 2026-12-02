@@ -128,6 +128,8 @@ Además:
   antigua (versión de ELO, major, minor, bug; la estable antes que `-beta`/`-debian`).
 - **Caché local / repositorio local:** `elo.sh pull` usa primero la imagen de Docker, luego la caché `backup/*.tar`
   (`docker load`) y solo después descarga; `elo.sh cache` (y "Guardar esta versión en la caché local") guarda la pila
+  La carpeta de caché se puede cambiar en el instalador (campo "Carpeta de caché", se recuerda en el localStorage del navegador; `ELO_CACHE_DIR`
+  para `elo.sh`). Sin acceso al registry, las versiones de ELO e iSearch se eligen de las imágenes y manifiestos de esa carpeta.
   completa como `.tar`. En el paso de imágenes cada versión se marca ● en Docker / ◆ en caché / ○ a descargar, con la
   disponibilidad de cada imagen; se puede instalar **sin registro** ("Usar solo imágenes locales"). Las imágenes cloud de
   las VMs también se cachean. "Contenedores e imágenes" muestra la caché y abre sus carpetas.

@@ -29,6 +29,8 @@ INST=${ELO_INSTANCE:-elo}
 case "$INST" in elo|elo[a-z0-9]*) ;; *) echo "ERROR: instance name must start with 'elo' (letters/digits)"; exit 2 ;; esac
 if [ "$INST" = elo ]; then ENVF=.env; else ENVF=instances/$INST/.env; mkdir -p "instances/$INST"; fi
 export ELO_INSTANCE=$INST COMPOSE_PROJECT_NAME=$INST COMPOSE_ENV_FILES=$ENVF
+# Local image cache folder (ELO_CACHE_DIR, absolute path; default backup/ next to elo.sh).
+CACHE=${ELO_CACHE_DIR:-backup}
 rnd() { tr -dc 'A-Za-z0-9' </dev/urandom 2>/dev/null | head -c 16 2>/dev/null; true; }
 
 # License: LICENSE_FILE, elo-license.lic, or the ELO private key (*.pk; ELO then fetches the license from
@@ -109,15 +111,15 @@ src_has() {   # prints the first source that has file $1
     esac
   done; return 1
 }
-src_get() {   # copies file $1 from the first source that has it into backup/
+src_get() {   # copies file $1 from the first source that has it into $CACHE/
   local IFS=';' s d
   for s in ${CACHE_SOURCES:-}; do
     [ -z "$s" ] && continue
     case "$s" in
       ftp://*|http://*|https://*)
-        if curl -fsS --max-time 3600 -o "backup/$1.part" "${s%/}/$1" 2>/dev/null; then mv "backup/$1.part" "backup/$1"
-          echo "source  $(echo "$s" | sed -E 's#//[^:/@]+:[^@]+@#//***@#')/$1"; return 0; fi; rm -f "backup/$1.part" ;;
-      *) d=$(src_dir "$s") && [ -f "$d/$1" ] && cp "$d/$1" "backup/$1" && { echo "source  ${s#unc:}/$1"; return 0; } ;;
+        if curl -fsS --max-time 3600 -o "$CACHE/$1.part" "${s%/}/$1" 2>/dev/null; then mv "$CACHE/$1.part" "$CACHE/$1"
+          echo "source  $(echo "$s" | sed -E 's#//[^:/@]+:[^@]+@#//***@#')/$1"; return 0; fi; rm -f "$CACHE/$1.part" ;;
+      *) d=$(src_dir "$s") && [ -f "$d/$1" ] && cp "$d/$1" "$CACHE/$1" && { echo "source  ${s#unc:}/$1"; return 0; } ;;
     esac
   done; return 1
 }
@@ -211,12 +213,12 @@ case "$cmd" in
   # Local first: an image already in Docker is kept, one in the local cache (backup/<ref>.tar) is loaded, one found in a
   # cache source (CACHE_SOURCES) is copied into the local cache and loaded; only the rest comes from the registry.
   # backup/ file name = ref with "/"→"~" and ":"→"@".
-  pull)    make_env; mkdir -p backup
+  pull)    make_env; mkdir -p "$CACHE"
            for img in $(docker compose config --images | sort -u); do
              if docker image inspect "$img" >/dev/null 2>&1; then echo "local   $img"; continue; fi
              name="$(echo "$img" | tr '/:' '~@').tar"
-             if [ -f "backup/$name" ]; then echo "cache   $img (docker load backup/$name)"; docker load -q -i "backup/$name" >/dev/null && continue; fi
-             if src_get "$name"; then echo "        → $img loaded from the source"; docker load -q -i "backup/$name" >/dev/null && continue; fi
+             if [ -f "$CACHE/$name" ]; then echo "cache   $img (docker load $CACHE/$name)"; docker load -q -i "$CACHE/$name" >/dev/null && continue; fi
+             if src_get "$name"; then echo "        → $img loaded from the source"; docker load -q -i "$CACHE/$name" >/dev/null && continue; fi
              echo "pull    $img"
              pull_img "$img" 4 || { echo "ERROR pulling $img"; exit 1; }
            done ;;
@@ -227,11 +229,11 @@ case "$cmd" in
              if [ -n "$where" ]; then echo "found   $img  @ $where"; else echo "missing $img"; fi
            done ;;
   # Save the stack's images (current .env versions) into the local cache backup/ (offline install / own repository).
-  cache)   NO_LICENSE=1 make_env >/dev/null || { echo "ERROR: could not prepare the configuration"; exit 1; }; mkdir -p backup
+  cache)   NO_LICENSE=1 make_env >/dev/null || { echo "ERROR: could not prepare the configuration"; exit 1; }; mkdir -p "$CACHE"
            imgs=$(docker compose --profile as --profile flows --profile pgadmin config --images | sort -u); n=$(echo "$imgs" | wc -l); k=0
            for img in $imgs; do
              echo "__PROGRESS__ $k/$n $img"; k=$((k+1))
-             tar="backup/$(echo "$img" | tr '/:' '~@').tar"
+             tar="$CACHE/$(echo "$img" | tr '/:' '~@').tar"
              [ -f "$tar" ] && { echo "[$k/$n] cached  $img"; continue; }
              echo "[$k/$n] $img"
              docker image inspect "$img" >/dev/null 2>&1 || pull_img "$img" 1 || { echo "ERROR pulling $img"; exit 1; }
@@ -241,17 +243,17 @@ case "$cmd" in
            # Manifest next to the images: what the cache holds + the stack configuration (without passwords), so the
            # installer can list and configure this version without internet; docker-compose.yml is kept with it.
            etag=$(grep -s '^ELO_TAG=' "$ENVF" | cut -d= -f2); js() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
-           [ -f docker-compose.yml ] && cp docker-compose.yml "backup/docker-compose-$etag.yml"
+           [ -f docker-compose.yml ] && cp docker-compose.yml "$CACHE/docker-compose-$etag.yml"
            { echo "{"; echo "  \"savedAt\": \"$(date -u +%FT%TZ)\", \"eloTag\": \"$etag\", \"searchTag\": \"$(grep -s '^ELO_SEARCH_TAG=' "$ENVF" | cut -d= -f2)\","
              echo "  \"compose\": \"docker-compose-$etag.yml\","
              echo "  \"images\": ["; f=1
              for img in $imgs; do t="$(echo "$img" | tr '/:' '~@').tar"; [ $f = 1 ] || echo ","; f=0
-               printf '    {"ref": "%s", "file": "%s", "size": %s}' "$(js "$img")" "$t" "$(stat -c %s "backup/$t" 2>/dev/null || echo 0)"; done
+               printf '    {"ref": "%s", "file": "%s", "size": %s}' "$(js "$img")" "$t" "$(stat -c %s "$CACHE/$t" 2>/dev/null || echo 0)"; done
              echo; echo "  ],"; echo "  \"config\": {"; f=1
              for kv in $(grep -sE '^(PORT_[A-Z_]+|REPO|REPO_LANGUAGE|ELO_LICENSE_TYPE|COMPOSE_PROFILES|AUTH_ADMIN_USERNAME|DATABASE_USERNAME)=' "$ENVF"); do
                [ $f = 1 ] || echo ","; f=0; printf '    "%s": "%s"' "${kv%%=*}" "$(js "${kv#*=}")"; done
-             echo; echo "  }"; echo "}"; } > "backup/manifest-$etag.json"
-           echo "manifest backup/manifest-$etag.json" ;;
+             echo; echo "  }"; echo "}"; } > "$CACHE/manifest-$etag.json"
+           echo "manifest $CACHE/manifest-$etag.json" ;;
   up)      make_env; sysctl -w vm.max_map_count=262144 >/dev/null; docker compose up -d ;;
   status)  REPO=$(grep -h '^REPO=' "$ENVF" | cut -d= -f2-); PORT_SERVER=$(grep -h '^PORT_SERVER=' "$ENVF" | cut -d= -f2-)   # not sourced: values may hold spaces
            docker compose ps -a --format 'table {{.Name}}\t{{.State}}\t{{.Status}}'

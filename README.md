@@ -129,6 +129,8 @@ and Spanish, with system/light/dark theme.
   OOM events, exit code, ports).
 - **Local cache and sources:** `elo.sh pull` uses Docker, then the `backup/*.tar` cache, then the network; extra cache sources
   (folders, network shares, FTP/HTTP) are searched before the registry. A stack can be installed **without registry access**.
+  The cache folder can be changed in the installer (field "Cache folder", remembered in the browser's localStorage; `ELO_CACHE_DIR` for
+  `elo.sh`). Without registry access, the ELO and iSearch versions are chosen from the images and manifests found in that folder.
 - **pgAdmin** (optional): `dpage/pgadmin4` preconfigured with the ELO database, opens already connected.
 - **Web terminal and machine access:** user, password, SSH/RDP/PowerShell Direct data of every machine the installer created,
   an in-browser terminal, and an X desktop (Xfce / LXQt / GNOME + Firefox, VNC + noVNC through an SSH tunnel).
