@@ -16,7 +16,7 @@ x-ix-urls: &ixurls
 
 services:
   server:
-    image: registry.elo.com/eck-services/server:${ELO_TAG}
+    image: registry.elo.com/eck-services/server:${ELO_TAG_SERVER:-${ELO_TAG}}
     container_name: ${ELO_INSTANCE:-elo}-server
     restart: unless-stopped
     ports: ["${PORT_SERVER:-9090}:9090"]
@@ -40,7 +40,7 @@ services:
       - logs:/opt/elo/logs
     depends_on: [postgres]
   ix-setup:
-    image: registry.elo.com/eck-services/ix-setup:${ELO_TAG}
+    image: registry.elo.com/eck-services/ix-setup:${ELO_TAG_IX_SETUP:-${ELO_TAG}}
     container_name: ${ELO_INSTANCE:-elo}-ix-setup
     environment:
       <<: [*auth, *ixurls]
@@ -63,14 +63,14 @@ services:
       - logs:/opt/elo/logs
     depends_on: [postgres]
   ix-import:
-    image: registry.elo.com/eck-services/ix-import:${ELO_TAG}
+    image: registry.elo.com/eck-services/ix-import:${ELO_TAG_IX_IMPORT:-${ELO_TAG}}
     container_name: ${ELO_INSTANCE:-elo}-ix-import
     environment:
       <<: *auth
       AUTH_ADMIN_PASSWORD: ${AUTH_ADMIN_PASSWORD}
   # Optional services: enabled through COMPOSE_PROFILES in .env (default "as,flows").
   as:
-    image: registry.elo.com/eck-services/as:${ELO_TAG}
+    image: registry.elo.com/eck-services/as:${ELO_TAG_AS:-${ELO_TAG}}
     container_name: ${ELO_INSTANCE:-elo}-as
     restart: unless-stopped
     profiles: [as]
@@ -91,7 +91,7 @@ services:
       - certificates-search:/opt/elo/config/certificates/search
       - logs:/opt/elo/logs
   flows:
-    image: registry.elo.com/eck-services/flows:${ELO_TAG}
+    image: registry.elo.com/eck-services/flows:${ELO_TAG_FLOWS:-${ELO_TAG}}
     container_name: ${ELO_INSTANCE:-elo}-flows
     restart: unless-stopped
     profiles: [flows]
@@ -103,7 +103,7 @@ services:
       - data-flows:/opt/elo/data/flows/
       - logs:/opt/elo/logs
   flows-worker:
-    image: registry.elo.com/eck-services/flows-worker:${ELO_TAG}
+    image: registry.elo.com/eck-services/flows-worker:${ELO_TAG_FLOWS_WORKER:-${ELO_TAG}}
     container_name: ${ELO_INSTANCE:-elo}-flows-worker
     restart: unless-stopped
     profiles: [flows]
@@ -114,7 +114,7 @@ services:
     volumes:
       - logs:/opt/elo/logs
   tr2:
-    image: registry.elo.com/eck-services/tr2:${ELO_TAG}
+    image: registry.elo.com/eck-services/tr2:${ELO_TAG_TR2:-${ELO_TAG}}
     container_name: ${ELO_INSTANCE:-elo}-tr2
     restart: unless-stopped
     shm_size: 5g

@@ -85,6 +85,7 @@ EOF
   fi
   # The env file may have been edited on Windows: keep it LF-only so sed/compose read clean values.
   sed -i 's/\r//g' "$ENVF"
+  case "${cmd:-}" in pull|cache) resolve_tags ;; esac
   # The license goes in verbatim (multi-line); docker compose reads it from the environment.
   if [ -n "$LIC" ] && [ -f "$LIC" ]; then export ELO_LIC; ELO_LIC=$(tr -d '\r' < "$LIC"); echo "license: $LIC"; else export ELO_LIC=none; fi
 }
@@ -121,6 +122,85 @@ src_get() {   # copies file $1 from the first source that has it into backup/
   done; return 1
 }
 
+# --- crane (go-containerregistry): fallback client for the registry, installed on demand --------------------------
+ensure_crane() {
+  command -v crane >/dev/null 2>&1 && return 0
+  command -v curl >/dev/null 2>&1 || { echo "  crane: curl is needed to download it"; return 1; }
+  local arch url tmp dir
+  case "$(uname -m)" in x86_64|amd64) arch=x86_64 ;; aarch64|arm64) arch=arm64 ;; *) echo "  crane: unsupported architecture $(uname -m)"; return 1 ;; esac
+  url="https://github.com/google/go-containerregistry/releases/latest/download/go-containerregistry_Linux_${arch}.tar.gz"
+  tmp=$(mktemp -d) || return 1; echo "  installing crane from $url"
+  if curl -fsSL --max-time 300 "$url" | tar -xz -C "$tmp" crane 2>/dev/null && [ -x "$tmp/crane" ]; then
+    dir=/usr/local/bin; [ -w "$dir" ] || dir="${HOME:-/root}/.local/bin"; mkdir -p "$dir"; mv "$tmp/crane" "$dir/crane"
+    case ":$PATH:" in *":$dir:"*) ;; *) PATH="$dir:$PATH"; export PATH ;; esac
+    rm -rf "$tmp"; return 0
+  fi
+  rm -rf "$tmp"; echo "  crane: download or extraction failed"; return 1
+}
+# Login of registry host $1 as base64("user:secret"), never printed. Sources, in order: ELO_REGISTRY_USER + ELO_REGISTRY_SECRET;
+# inline auth or credential helper (credsStore, e.g. Docker Desktop) of this user's Docker config; the same from the Windows
+# profile's Docker config (WSL, where the login was made with Docker Desktop on Windows).
+reg_auth() {
+  local host=$1 cfg flat a store h out u p ru=${ELO_REGISTRY_USER:-} rs=${ELO_REGISTRY_SECRET:-}
+  # registry.env next to elo.sh (git-ignored, chmod 600): ELO_REGISTRY_USER=... / ELO_REGISTRY_SECRET=... (the CLI secret)
+  if [ -z "$ru$rs" ] && [ -f registry.env ]; then
+    ru=$(grep -s '^ELO_REGISTRY_USER=' registry.env | tail -1 | cut -d= -f2- | tr -d '\r'); rs=$(grep -s '^ELO_REGISTRY_SECRET=' registry.env | tail -1 | cut -d= -f2- | tr -d '\r')
+  fi
+  if [ -n "$ru" ] && [ -n "$rs" ]; then printf '%s:%s' "$ru" "$rs" | base64 -w0; return 0; fi
+  for cfg in "${DOCKER_CONFIG:-${HOME:-/root}/.docker}/config.json" /mnt/c/Users/*/.docker/config.json; do
+    [ -f "$cfg" ] || continue
+    flat=$(tr -d ' \n\r\t' < "$cfg")
+    a=$(printf '%s' "$flat" | sed -n "s/.*\"$host\":{[^}]*\"auth\":\"\([^\"]*\)\".*/\1/p"); [ -n "$a" ] && { printf '%s' "$a"; return 0; }
+    store=$(printf '%s' "$flat" | sed -n 's/.*"credsStore":"\([^"]*\)".*/\1/p')
+    for h in ${store:+"docker-credential-$store.exe" "docker-credential-$store"}; do
+      command -v "$h" >/dev/null 2>&1 || continue
+      out=$(printf '%s' "$host" | "$h" get 2>/dev/null | tr -d '\r\n ') || continue
+      u=$(printf '%s' "$out" | sed -n 's/.*"Username":"\([^"]*\)".*/\1/p'); p=$(printf '%s' "$out" | sed -n 's/.*"Secret":"\([^"]*\)".*/\1/p')
+      [ -n "$u" ] && [ -n "$p" ] && { printf '%s:%s' "$u" "$p" | base64 -w0; return 0; }
+    done
+  done; return 1
+}
+# crane with the registry login of CRANE_HOST (private temporary Docker config; nothing is written to ~/.docker).
+crane_run() {
+  local host=${CRANE_HOST:-registry.elo.com} a d rc
+  if a=$(reg_auth "$host") && [ -n "$a" ]; then
+    d=$(mktemp -d); printf '{"auths":{"%s":{"auth":"%s"}}}' "$host" "$a" > "$d/config.json"
+    DOCKER_CONFIG=$d crane "$@"; rc=$?; rm -rf "$d"; return $rc
+  fi
+  echo "  no registry login found for $host: run 'docker login $host' in this Linux, or put ELO_REGISTRY_USER and ELO_REGISTRY_SECRET (CLI secret) into registry.env next to elo.sh"
+  crane "$@"
+}
+# Pulls image $1 with docker ($2 attempts); if that fails, installs crane when missing and pulls with it (tarball → docker load).
+pull_img() {
+  local img=$1 tries=${2:-1} try tmp
+  for try in $(seq 1 "$tries"); do
+    docker pull -q "$img" >/dev/null && return 0
+    [ "$try" -lt "$tries" ] && { echo "  attempt $try failed, retrying in $((try*10)) s"; sleep $((try*10)); }
+  done
+  echo "  docker pull failed, trying crane"
+  ensure_crane || return 1
+  tmp=$(mktemp "${TMPDIR:-/tmp}/crane-XXXXXX.tar") || return 1
+  if CRANE_HOST=${img%%/*} crane_run pull "$img" "$tmp" && docker load -q -i "$tmp" >/dev/null; then rm -f "$tmp"; return 0; fi
+  rm -f "$tmp"; return 1
+}
+# ELO publishes each image with its own newest tag per series (v21: server v21-4.4 but as v21-4.1). Where an image has no
+# $ELO_TAG, the newest tag of the same series is used and recorded as ELO_TAG_<SERVICE> in the env file (the compose file
+# reads it). Needs the registry; offline or unlisted, nothing changes.
+resolve_tags() {
+  local tag s v ref list pick
+  tag=$(grep -s '^ELO_TAG=' "$ENVF" | cut -d= -f2); [ -n "$tag" ] || return 0
+  for s in server ix-setup ix-import as flows flows-worker tr2; do
+    v="ELO_TAG_$(echo "$s" | tr 'a-z-' 'A-Z_')"; sed -i "/^$v=/d" "$ENVF"
+    ref=registry.elo.com/eck-services/$s
+    docker image inspect "$ref:$tag" >/dev/null 2>&1 && continue
+    docker manifest inspect "$ref:$tag" >/dev/null 2>&1 && continue
+    ensure_crane >/dev/null 2>&1 || continue
+    list=$(CRANE_HOST=registry.elo.com crane_run ls "$ref" 2>/dev/null) || continue
+    pick=$(printf '%s\n' "$list" | grep -E "^${tag%%-*}-[0-9.]+$" | sort -V | tail -1)
+    [ -n "$pick" ] && { echo "tag     $s: $tag not published, using $pick"; echo "$v=$pick" >> "$ENVF"; }
+  done
+}
+
 cmd=${1:-}; shift || true
 # Commands that need the Docker engine start it if it was stopped (e.g. from the Administration panel).
 case "$cmd" in pull|cache|up|start|restart|license|enable|sources)
@@ -137,9 +217,8 @@ case "$cmd" in
              name="$(echo "$img" | tr '/:' '~@').tar"
              if [ -f "backup/$name" ]; then echo "cache   $img (docker load backup/$name)"; docker load -q -i "backup/$name" >/dev/null && continue; fi
              if src_get "$name"; then echo "        → $img loaded from the source"; docker load -q -i "backup/$name" >/dev/null && continue; fi
-             echo "pull    $img"; ok=0
-             for try in 1 2 3 4; do docker pull -q "$img" >/dev/null && { ok=1; break; }; echo "  attempt $try failed, retrying in $((try*10)) s"; sleep $((try*10)); done
-             [ "$ok" = 1 ] || { echo "ERROR pulling $img"; exit 1; }
+             echo "pull    $img"
+             pull_img "$img" 4 || { echo "ERROR pulling $img"; exit 1; }
            done ;;
   # Which images of the stack (current .env versions) each cache source has.
   sources) make_env >/dev/null
@@ -155,7 +234,7 @@ case "$cmd" in
              tar="backup/$(echo "$img" | tr '/:' '~@').tar"
              [ -f "$tar" ] && { echo "[$k/$n] cached  $img"; continue; }
              echo "[$k/$n] $img"
-             docker image inspect "$img" >/dev/null 2>&1 || docker pull -q "$img" >/dev/null || { echo "ERROR pulling $img"; exit 1; }
+             docker image inspect "$img" >/dev/null 2>&1 || pull_img "$img" 1 || { echo "ERROR pulling $img"; exit 1; }
              docker save -o "$tar" "$img" && echo "        saved ($(du -h "$tar" | cut -f1))"
            done
            echo "__PROGRESS__ $n/$n done"
