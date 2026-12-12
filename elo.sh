@@ -260,7 +260,8 @@ case "$cmd" in
              echo "  \"compose\": \"docker-compose-$etag.yml\","
              echo "  \"images\": ["; f=1
              for img in $imgs; do t="$(echo "$img" | tr '/:' '~@').tar"; [ $f = 1 ] || echo ","; f=0
-               printf '    {"ref": "%s", "file": "%s", "size": %s}' "$(js "$img")" "$t" "$(wc -c < "$CACHE/$t" 2>/dev/null | tr -d ' ' || echo 0)"; done
+               size=0; [ -f "$CACHE/$t" ] && size=$(wc -c < "$CACHE/$t" | tr -d ' ')
+               printf '    {"ref": "%s", "file": "%s", "size": %s}' "$(js "$img")" "$t" "$size"; done
              echo; echo "  ],"; echo "  \"config\": {"; f=1
              for kv in $(grep -sE '^(PORT_[A-Z_]+|REPO|REPO_LANGUAGE|ELO_LICENSE_TYPE|COMPOSE_PROFILES|AUTH_ADMIN_USERNAME|DATABASE_USERNAME)=' "$ENVF"); do
                [ $f = 1 ] || echo ","; f=0; printf '    "%s": "%s"' "${kv%%=*}" "$(js "${kv#*=}")"; done

@@ -37,7 +37,7 @@ plan() {
   ' "$FILE" "$HOST_GB" "$ARCH" "${1:-}"
 }
 
-CHANGES=$(plan)
+CHANGES=$(plan) || { echo "Could not read $FILE: Docker settings left unchanged."; exit 0; }
 [ "$HOST_GB" -ge 32 ] || echo "Note: this Mac has $HOST_GB GB; the full ELO stack needs about 16 GB for Docker (memory left unchanged)."
 [ -n "$CHANGES" ] || exit 0
 echo "Docker Desktop settings to change:"; echo "$CHANGES" | /usr/bin/sed 's/^/  - /'
@@ -54,6 +54,7 @@ fi
 # The settings file is rewritten by a running Docker Desktop: quit it first.
 osascript -e 'quit app "Docker"' >/dev/null 2>&1 || true
 for _ in $(seq 1 60); do pgrep -qf com.docker.backend || break; sleep 2; done
+! pgrep -qf com.docker.backend || { echo "Docker Desktop did not quit: settings left unchanged."; exit 0; }
 plan write >/dev/null
 open -a Docker
 for _ in $(seq 1 90); do docker info >/dev/null 2>&1 && break; sleep 2; done

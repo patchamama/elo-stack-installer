@@ -65,3 +65,14 @@ test('elo.sh disable removes only that profile', () => {
   assert.strictEqual(eloRun(['disable', 'as'], 'as,flows'), 'REPO=repository\nCOMPOSE_PROFILES=flows\n');
   assert.strictEqual(eloRun(['disable', 'flows'], 'as,flows'), 'REPO=repository\nCOMPOSE_PROFILES=as\n');
 });
+
+test('elo.sh cache writes a valid manifest when an image could not be saved', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'elo-sh-')), bin = path.join(dir, 'bin');
+  fs.mkdirSync(bin); fs.mkdirSync(path.join(dir, 'installer'));
+  fs.copyFileSync(path.join(INSTALLER, 'macos.sh'), path.join(dir, 'installer', 'macos.sh'));
+  fs.writeFileSync(path.join(bin, 'docker'), '#!/bin/sh\ncase "$*" in *"config --images"*) echo reg/server:v1 ;; save*) exit 1 ;; esac\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, '.env'), 'ELO_TAG=v1\nREPO=repository\n');
+  execFileSync('/bin/bash', [path.join(INSTALLER, '..', 'elo.sh'), 'cache'], {
+    env: { ...process.env, ELO_DIR: dir, PATH: `${bin}:${process.env.PATH}` }, stdio: 'pipe' });
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dir, 'backup', 'manifest-v1.json'), 'utf8')).images[0].size, 0);
+});
