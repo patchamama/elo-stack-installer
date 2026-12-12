@@ -25,7 +25,7 @@ browsers of the machines it manages.
 
 **macOS:** needs Docker Desktop; no `sudo`. `./start.sh` checks the requirements and, after asking, restarts Docker
 Desktop with 24 GB of memory (Macs with 32 GB or more) and Rosetta emulation (Apple Silicon: the ELO images are
-`linux/amd64`). Set `ELO_YES=1` to apply without asking. Hyper-V, WSL and the Linux desktop features are not available on macOS.
+`linux/amd64`). Set `ELO_YES=1` to apply without asking. On the registry step, **Choose folder…** picks the image cache folder. Hyper-V, WSL and the Linux desktop features are not available on macOS.
 
 ## Where the images are
 

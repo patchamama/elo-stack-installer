@@ -554,7 +554,7 @@ async function runJob(endpoint, body, el, onDone, onLine) {
 }
 
 // ── 1 Welcome: detected installation + target and its provisioning ──────────
-const TARGETS = ['wsl', 'desktop', 'hyperv', 'vbox', 'server', 'native'];
+const TARGETS = ['wsl', 'desktop', 'hyperv', 'vbox', 'server', 'native', 'mac'];
 function welcome() {
   const st = CACHE.status, running = st?.containers?.filter(c => c.state === 'running').length || 0;
   const banner = st?.installed ? `<div class="banner"><div class="row"><span class="dot ${running ? 'ok' : 'warn'}"></span><b>${t('d.title')}</b>
@@ -569,17 +569,17 @@ function welcome() {
         <p style="margin-top:8px"><b>${t('cli.pdf')}</b> <a href="/help/docs/en-us_consultingops-opsletter_ubuntu.pdf" target="_blank" rel="noopener">📄 English (PDF)</a> ·
           <a href="/help/docs/de-de_consultingops-opsletter_ubuntu.pdf" target="_blank" rel="noopener">📄 Deutsch (PDF)</a></p></div></li>
     <li>${t('w.need2')}</li><li>${t('w.need3')}</li></ul><p class="muted">${t('w.platform')}</p></div>
-  <div class="card"><b>${t('w.where')}</b><div class="grid2" style="margin-top:10px">${TARGETS.map(k => {
-    // "This Linux machine" only when the installer itself runs on Linux.
-    const off = k === 'native' && W.isWindows;
-    return `<div class="card tcard ${W.target === k ? 'sel' : ''} ${off ? 'disabled' : ''}" ${off ? `title="${esc(t('t.native.win'))}"` : `onclick="pickTarget('${k}')"`}><b>${t('t.' + k)}</b>
-      <div class="muted" style="margin-top:4px">${t(off ? 't.native.win' : 't.' + k + '.d')}</div></div>`; }).join('')}</div>
+  <div class="card"><b>${t('w.where')}</b><div class="grid2" style="margin-top:10px">${TARGETS.filter(k => k !== 'mac' || W.isMac).map(k => {
+    // Greyed out: what this computer cannot do. On macOS only Docker Desktop and a server over SSH are possible.
+    const off = W.isMac ? (!['mac', 'server'].includes(k) && 't.off.mac') : (k === 'native' && W.isWindows && 't.native.win');
+    return `<div class="card tcard ${W.target === k ? 'sel' : ''} ${off ? 'disabled' : ''}" ${off ? `title="${esc(t(off))}"` : `onclick="pickTarget('${k}')"`}><b>${t('t.' + k)}</b>
+      <div class="muted" style="margin-top:4px">${t(off || 't.' + k + '.d')}</div></div>`; }).join('')}</div>
     <div id="tgt-extra" style="margin-top:14px"><span class="muted">${t('p.checking')}</span></div></div>` + nav(true, t('nav.start')) + cmdsPanel();
   targetExtra();
 }
 // The installation target only changes on an explicit click (never just by showing the page).
 async function pickTarget(k) {
-  const local = ['wsl', 'desktop', 'native'].includes(k);
+  const local = ['wsl', 'desktop', 'native', 'mac'].includes(k);
   W.target = k;
   if (local) { const tg = await api('/target'); if (tg.mode === 'ssh') await api('/target', { kind: 'local' }); refreshEnv(); }
   welcome();
@@ -589,6 +589,16 @@ async function targetExtra() {
   const el = $('tgt-extra'), k = W.target;
   const p = W.prov || (W.prov = await api('/provision/status'));
   const tg = await api('/target');
+  if (k === 'mac') {
+    const m = await api('/mac/status');
+    if (!m.ok) { el.innerHTML = `<span class="tbad">${esc(m.error)}</span>`; return; }
+    el.innerHTML = `<div class="row" style="gap:18px">${stateDot(!!m.docker, `${t('p.desktop')}: ${esc(m.docker || t('mac.stopped'))}`)}
+      ${stateDot(!!m.compose, `Docker Compose: ${esc(m.compose || t('p.missing'))}`)}
+      ${m.arm ? stateDot(m.rosetta, `Rosetta: ${m.rosetta ? t('p.enabled') : t('p.disabled')}`) : ''}
+      ${stateDot(m.memoryGB >= (m.hostGB >= 32 ? 23 : 12), t('mac.memory', { gb: m.memoryGB, host: m.hostGB }))}</div>
+      ${(m.arm && !m.rosetta) || (m.hostGB >= 32 && m.memoryGB < 23) ? `<div class="explain" style="margin-top:10px">${t('mac.fix')}</div>` : ''}`;
+    return;
+  }
   if (k === 'native') { el.innerHTML = `<span class="muted">${t('p.current')}: ${esc(tg.mode)}</span>`; return; }
   if (k === 'wsl' || k === 'desktop') {
     const wslOk = !!p.wslDistro;
@@ -743,7 +753,7 @@ function registry() {
 // Cache folder selector (also usable without registry access: versions are then taken from this folder).
 const cacheDirRow = () => `<div class="row" style="margin-top:8px;gap:6px"><label style="margin:0">${t('i.cacheDir')}</label>
   <input id="cache-dir" style="flex:1;min-width:220px" value="${esc(localStorage.getItem('eloCacheDir') || '')}" placeholder="${esc(t('i.cacheDirPh'))}" onkeydown="if(event.key==='Enter')setCacheDir()">
-  <button class="btn small" onclick="setCacheDir()">${t('i.cacheDirApply')}</button><button class="btn small" onclick="setCacheDir('')">${t('i.cacheDirReset')}</button></div>
+  ${W.isMac ? `<button class="btn small" onclick="pickCacheDir()">📁 ${t('i.cacheDirPick')}</button>` : ''}<button class="btn small" onclick="setCacheDir()">${t('i.cacheDirApply')}</button><button class="btn small" onclick="setCacheDir('')">${t('i.cacheDirReset')}</button></div>
   <div id="cache-dir-msg" class="muted"></div>`;
 async function cacheDirStatus() {
   const m = $('cache-dir-msg'); if (!m) return; m.dataset.done = '1';
@@ -762,6 +772,11 @@ async function reloadCacheState() {
     W.inv.manifests = { ...(W.inv.manifests || {}), ...(inv.manifests || {}) };
   }
   CACHE.containers = null; availability();
+}
+async function pickCacheDir() {
+  const r = await api('/cache/pick', {});
+  if (!r.ok) { $('cache-dir-msg').innerHTML = `<span class="tbad">${esc(r.error)}</span>`; return; }
+  if (r.dir) await setCacheDir(r.dir);
 }
 async function setCacheDir(v) {
   const val = (v === undefined ? $('cache-dir').value : v).trim();
@@ -1640,16 +1655,16 @@ async function renderHelp() {
 
 // ── Start: environment + detection of an existing installation ──────────────
 // Readable label of the installer's environment (the mode names are internal: wsl-user, wsl, linux, ssh).
-const envLabel = e => e.mode === 'ssh' ? t('env.ssh', { host: `${e.target.user}@${e.target.host}` }) : e.mode === 'wsl-user' ? t('env.wslUser', { distro: e.distro || '' })
+const envLabel = e => W.isMac && e.mode === 'linux' ? t('env.mac') : e.mode === 'ssh' ? t('env.ssh', { host: `${e.target.user}@${e.target.host}` }) : e.mode === 'wsl-user' ? t('env.wslUser', { distro: e.distro || '' })
   : e.mode === 'wsl' ? t('env.wsl', { distro: e.distro || '' }) : e.mode === 'linux' ? t('env.linux') : e.mode;
 async function refreshEnv() { const e = await api('/target'); $('envinfo').textContent = e.ok ? envLabel(e) : ''; $('envinfo').title = e.ok ? `mode: ${e.mode}` : ''; }
 (async () => {
   document.documentElement.lang = LANG; shell();
   api('/version').then(r => { if (r.ok) $('h-version').textContent = 'v' + r.version; });
   const tg = await api('/target');               // start on the current target (e.g. a VM over SSH)
-  W.isWindows = !!tg.isWindows;
+  W.isWindows = !!tg.isWindows; W.isMac = !!tg.isMac;
   if (tg.mode === 'ssh') W.target = tg.target.kind || 'server';
-  else if (tg.mode === 'linux') W.target = 'native';
+  else if (tg.mode === 'linux') W.target = W.isMac ? 'mac' : 'native';
   render(); refreshEnv();
   api('/installations').then(r => { CACHE.inst = r; syncMachineTabs(r); });   // tabs of the running stacks / machines
   await loadStatus();                       // detected installation → banner on the welcome page

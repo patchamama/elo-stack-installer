@@ -24,7 +24,7 @@ hace `npm install`. Interfaz en http://localhost:3200. Requiere Node.js 18+.
 
 **macOS:** requiere Docker Desktop; sin `sudo`. `./start.sh` comprueba los requisitos y, previa confirmación, reinicia
 Docker Desktop con 24 GB de memoria (Mac con 32 GB o más) y emulación Rosetta (Apple Silicon: las imágenes de ELO son
-`linux/amd64`). Con `ELO_YES=1` se aplica sin preguntar. Hyper-V, WSL y las funciones de escritorio Linux no están disponibles en macOS.
+`linux/amd64`). Con `ELO_YES=1` se aplica sin preguntar. En el paso del registro, **Elegir carpeta…** selecciona la carpeta de caché de imágenes. Hyper-V, WSL y las funciones de escritorio Linux no están disponibles en macOS.
 
 ## Dónde están las imágenes
 

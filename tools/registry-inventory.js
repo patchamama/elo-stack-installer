@@ -13,10 +13,8 @@ const REGISTRY = process.env.ELO_REGISTRY || 'https://registry.elo.com';
 
 // Headless OIDC login (auth.elo.com) and CLI secret from the current-user API. Needs Playwright + Chromium.
 async function fetchCliSecret(username, password) {
-  let chromium;
-  try { ({ chromium } = require('playwright')); }
-  catch { ({ chromium } = require(path.join(__dirname, '..', '..', '..', 'node_modules', 'playwright'))); }
-  const browser = await chromium.launch();
+  // The installer's launcher: it resolves Playwright from installer/node_modules and downloads Chromium if missing.
+  const browser = await require('../installer/eula').launchBrowser();
   try {
     const page = await browser.newPage();
     await page.goto(REGISTRY + '/', { waitUntil: 'networkidle' }).catch(() => {});

@@ -11,7 +11,7 @@ const I18N = {
     'w.need': 'You need', 'w.need1': 'An ELO partner/customer account for <b>registry.elo.com</b> (user + CLI secret, or user + password).',
     'w.need2': 'An <b>ELO license</b> for the chosen version (text license or the <code>.pk</code> private key).',
     'w.need3': 'About <b>12–16 GB RAM</b> and <b>25 GB</b> of disk for the full stack.',
-    'w.platform': 'Linux (Ubuntu/Debian): runs natively on Docker. Windows: needs a Linux environment (WSL2, Docker Desktop or a VM), because ELO images are Linux-only.',
+    'w.platform': 'Linux (Ubuntu/Debian): runs natively on Docker. macOS: Docker Desktop. Windows: needs a Linux environment (WSL2, Docker Desktop or a VM), because ELO images are Linux-only.',
     'cli.title': 'How to get the CLI secret',
     'cli.steps': '<ol><li>Open <a href="https://registry.elo.com" target="_blank">registry.elo.com</a>.</li><li>Click <b>Login via OIDC provider</b> and sign in with your ELO account.</li><li>Click your user name (top right) → <b>User Profile</b>.</li><li>Next to <b>CLI secret</b> click the copy icon.</li><li>Paste it in the "Registry login" step (user = your e-mail). Alternatively enter your ELO password there and the installer fetches the CLI secret for you.</li></ol><p class="muted">The CLI secret is used instead of your password for <code>docker login registry.elo.com</code>. It is kept in the installer\'s memory only.</p>',
     'w.where': 'Where to install',
@@ -98,7 +98,7 @@ const I18N = {
     'w.need': 'Sie benötigen', 'w.need1': 'Ein ELO-Partner-/Kundenkonto für <b>registry.elo.com</b> (Benutzer + CLI-Secret oder Benutzer + Passwort).',
     'w.need2': 'Eine <b>ELO-Lizenz</b> für die gewählte Version (Textlizenz oder privater Schlüssel <code>.pk</code>).',
     'w.need3': 'Etwa <b>12–16 GB RAM</b> und <b>25 GB</b> Speicherplatz für den kompletten Stack.',
-    'w.platform': 'Linux (Ubuntu/Debian): läuft nativ mit Docker. Windows: benötigt eine Linux-Umgebung (WSL2, Docker Desktop oder eine VM), da die ELO-Images nur für Linux existieren.',
+    'w.platform': 'Linux (Ubuntu/Debian): läuft nativ mit Docker. macOS: Docker Desktop. Windows: benötigt eine Linux-Umgebung (WSL2, Docker Desktop oder eine VM), da die ELO-Images nur für Linux existieren.',
     'cli.title': 'So erhalten Sie das CLI-Secret',
     'cli.steps': '<ol><li>Öffnen Sie <a href="https://registry.elo.com" target="_blank">registry.elo.com</a>.</li><li>Klicken Sie auf <b>Login via OIDC provider</b> und melden Sie sich mit Ihrem ELO-Konto an.</li><li>Klicken Sie oben rechts auf Ihren Benutzernamen → <b>User Profile</b>.</li><li>Klicken Sie neben <b>CLI secret</b> auf das Kopieren-Symbol.</li><li>Fügen Sie es im Schritt „Registry-Anmeldung" ein (Benutzer = Ihre E-Mail). Alternativ geben Sie dort Ihr ELO-Passwort ein und der Installer holt das CLI-Secret.</li></ol><p class="muted">Das CLI-Secret ersetzt Ihr Passwort bei <code>docker login registry.elo.com</code>. Es bleibt nur im Speicher des Installers.</p>',
     'w.where': 'Installationsziel',
@@ -185,7 +185,7 @@ const I18N = {
     'w.need': 'Necesitas', 'w.need1': 'Una cuenta de partner/cliente de ELO para <b>registry.elo.com</b> (usuario + CLI secret, o usuario + contraseña).',
     'w.need2': 'Una <b>licencia de ELO</b> para la versión elegida (licencia en texto o la clave privada <code>.pk</code>).',
     'w.need3': 'Unos <b>12–16 GB de RAM</b> y <b>25 GB</b> de disco para la pila completa.',
-    'w.platform': 'Linux (Ubuntu/Debian): funciona de forma nativa con Docker. Windows: necesita un entorno Linux (WSL2, Docker Desktop o una VM), porque las imágenes de ELO solo existen para Linux.',
+    'w.platform': 'Linux (Ubuntu/Debian): funciona de forma nativa con Docker. macOS: Docker Desktop. Windows: necesita un entorno Linux (WSL2, Docker Desktop o una VM), porque las imágenes de ELO solo existen para Linux.',
     'cli.title': 'Cómo obtener el CLI secret',
     'cli.steps': '<ol><li>Abre <a href="https://registry.elo.com" target="_blank">registry.elo.com</a>.</li><li>Pulsa <b>Login via OIDC provider</b> e inicia sesión con tu cuenta de ELO.</li><li>Pulsa tu nombre de usuario (arriba a la derecha) → <b>User Profile</b>.</li><li>Junto a <b>CLI secret</b> pulsa el icono de copiar.</li><li>Pégalo en el paso «Acceso al registro» (usuario = tu e-mail). También puedes poner allí tu contraseña de ELO y el instalador obtiene el CLI secret por ti.</li></ol><p class="muted">El CLI secret sustituye a tu contraseña en <code>docker login registry.elo.com</code>. Solo se guarda en la memoria del instalador.</p>',
     'w.where': 'Dónde instalar',
@@ -481,6 +481,36 @@ Object.assign(I18N.es, {
   'k.cache': 'Caché local de paquetes', 'k.cacheNote': 'Las imágenes guardadas como .tar (backup/) se usan antes de descargar; las imágenes cloud de las VMs también se guardan — un repositorio local para instalar sin conexión.',
   'k.openCache': 'Carpeta de la caché de imágenes de ELO', 'k.openVmCache': 'Carpeta de la caché de imágenes de VM', 'k.eloCache': 'Imágenes de ELO (.tar)', 'k.vmImages': 'Imágenes cloud para VMs', 'k.load': 'Cargar en Docker',
   'x.title': 'Prueba de la API IX de ELO', 'x.note': 'Peticiones curl al Index Server: página de estado y login en la API JSON como administrador de ELO.', 'x.run': 'Ejecutar prueba de API',
+});
+Object.assign(I18N.en, {
+  "t.mac": "macOS: Docker Desktop + Rosetta",
+  "t.mac.d": "This Mac: Docker Desktop, with Rosetta emulation on Apple Silicon (the ELO images are linux/amd64).",
+  "t.off.mac": "Not available on macOS.",
+  "env.mac": "macOS · Docker Desktop",
+  "i.cacheDirPick": "Choose folder…",
+  "mac.stopped": "not running",
+  "mac.memory": "Docker memory: {gb} GB of {host} GB",
+  "mac.fix": "Run <code>./start.sh</code> to raise the Docker memory to 24 GB and enable Rosetta.",
+});
+Object.assign(I18N.de, {
+  "t.mac": "macOS: Docker Desktop + Rosetta",
+  "t.mac.d": "Dieser Mac: Docker Desktop, auf Apple Silicon mit Rosetta-Emulation (die ELO-Images sind linux/amd64).",
+  "t.off.mac": "Unter macOS nicht verfügbar.",
+  "env.mac": "macOS · Docker Desktop",
+  "i.cacheDirPick": "Ordner wählen…",
+  "mac.stopped": "läuft nicht",
+  "mac.memory": "Docker-Speicher: {gb} GB von {host} GB",
+  "mac.fix": "<code>./start.sh</code> ausführen, um den Docker-Speicher auf 24 GB zu erhöhen und Rosetta zu aktivieren.",
+});
+Object.assign(I18N.es, {
+  "t.mac": "macOS: Docker Desktop + Rosetta",
+  "t.mac.d": "Este Mac: Docker Desktop, con emulación Rosetta en Apple Silicon (las imágenes de ELO son linux/amd64).",
+  "t.off.mac": "No disponible en macOS.",
+  "env.mac": "macOS · Docker Desktop",
+  "i.cacheDirPick": "Elegir carpeta…",
+  "mac.stopped": "detenido",
+  "mac.memory": "Memoria de Docker: {gb} GB de {host} GB",
+  "mac.fix": "Ejecuta <code>./start.sh</code> para subir la memoria de Docker a 24 GB y activar Rosetta.",
 });
 let LANG = (() => { try { return localStorage.getItem('elo-lang') || 'en'; } catch { return 'en'; } })();
 function t(key, vars) {

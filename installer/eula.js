@@ -82,4 +82,4 @@ async function webClientCheck({ base, repo, user, pass, screenshot }) {
   } finally { await browser.close(); }
 }
 
-module.exports = { acceptEula, webClientCheck };
+module.exports = { acceptEula, webClientCheck, launchBrowser };

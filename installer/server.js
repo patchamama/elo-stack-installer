@@ -151,6 +151,21 @@ async function baseUrl(e) {
 // ── Environment & requirements ──────────────────────────────────────────────
 const VERSION = require('./package.json').version;
 app.get('/api/version', (_req, res) => res.json({ ok: true, version: VERSION }));
+// Native macOS folder dialog for the image cache folder (null = cancelled).
+app.post('/api/cache/pick', (req, res, next) => terminals.localOnly(req, res, next), wrap(async () => {
+  if (!x.IS_MAC) throw new Error('the folder dialog is only available on macOS: type the path instead');
+  const r = await x.run('osascript', ['-e', 'activate', '-e', 'POSIX path of (choose folder with prompt "ELO image cache folder")'], { timeoutMs: 600000 });
+  if (r.code !== 0) { if (/-128/.test(r.err)) return { ok: true, dir: null }; throw new Error(r.err.trim() || 'the folder dialog failed'); }
+  return { ok: true, dir: r.out.trim().replace(/(.)\/$/, '$1') };
+}));
+// Docker Desktop on this Mac, for the welcome page (quick: no network checks).
+app.get('/api/mac/status', wrap(async () => {
+  if (!x.IS_MAC) return { ok: true, available: false };
+  const docker = async args => (await x.run('docker', args, { timeoutMs: 15000 })).out.trim();
+  const [version, mem, compose] = await Promise.all([docker(['version', '--format', '{{.Server.Version}}']), docker(['info', '--format', '{{.MemTotal}}']), docker(['compose', 'version', '--short'])]);
+  return { ok: true, available: true, docker: version, compose, memoryGB: Math.round(Number(mem || 0) / 2 ** 30 * 10) / 10,
+    hostGB: Math.round(require('os').totalmem() / 2 ** 30), arm: process.arch === 'arm64', rosetta: dockerDesktopSettings()?.usevirtualizationframeworkrosetta === true };
+}));
 app.get('/api/env', wrap(async () => ({ ok: true, platform: process.platform, ...(await x.detect()) })));
 
 // Docker Desktop settings that matter for the amd64 ELO images (settings-store.json in newer versions).
@@ -709,7 +724,7 @@ app.get('/api/target', wrap(async () => {
   const pub = fs.existsSync(SSH_KEY + '.pub') ? fs.readFileSync(SSH_KEY + '.pub', 'utf8').trim() : null;
   let desktop = false;
   if (x.IS_WIN) desktop = fs.existsSync('C:\\Program Files\\Docker\\Docker\\Docker Desktop.exe');
-  return { ok: true, ...env, isWindows: x.IS_WIN, publicKey: pub, keyPath: SSH_KEY, dockerDesktopInstalled: desktop };
+  return { ok: true, ...env, isWindows: x.IS_WIN, isMac: x.IS_MAC, publicKey: pub, keyPath: SSH_KEY, dockerDesktopInstalled: desktop };
 }));
 app.post('/api/target', wrap(async req => {
   const { kind, host, port, user, key, targetKind } = req.body || {};
