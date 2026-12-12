@@ -144,8 +144,8 @@ const store = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 // ── State ────────────────────────────────────────────────────────────────────
 const W = { step: 0, done: new Set(), checks: null, inv: null, license: null, prov: null,
   cfg: { ELO_TAG: 'v25-0.30.1', ELO_SEARCH_TAG: 'v25-0.7', REPO: 'repository', ELO_DISPLAY_NAME: '', REPO_LANGUAGE: 'de', ELO_LICENSE_TYPE: '1',
-    AUTH_ADMIN_USERNAME: 'Administrator', AUTH_ADMIN_PASSWORD: rnd(), AUTH_SERVICE_USERNAME: 'ELO Service', AUTH_SERVICE_PASSWORD: rnd(),
-    DATABASE_USERNAME: 'elodb', DATABASE_PASSWORD: rnd(), IX_URL_PUBLIC: '', as: true, flows: true, pgadmin: true, fresh: true, eula: true,
+    AUTH_ADMIN_USERNAME: 'Administrator', AUTH_ADMIN_PASSWORD: 'elo', AUTH_SERVICE_USERNAME: 'ELO Service', AUTH_SERVICE_PASSWORD: 'elo',
+    DATABASE_USERNAME: 'elodb', DATABASE_PASSWORD: 'elo', IX_URL_PUBLIC: '', as: true, flows: true, pgadmin: true, fresh: true, eula: true,
     instance: '', wslMemGB: null, wslRestart: true, PORT_SERVER: 9090, PORT_AS: 9060, PORT_FLOWS: 9010, PORT_SEARCH: 9200, PORT_SEARCH_T: 9204, PORT_PGADMIN: 5050 },
   target: 'wsl', vm: { name: 'elo-docker', distro: 'ubuntu', ramGB: 16, cpus: 4, diskGB: 80 } };
 // Administration / containers data is cached and only reloaded with Refresh (or after an action).
@@ -1032,11 +1032,23 @@ async function saveCreds() {
   if (!r.ok) { alert(r.error); return; }
   CACHE.status = null; (W.step === 8 && $("acc") ? access : () => renderAdmin(true))();
 }
+// Ask the installer which of the listed addresses answer; the result is written next to each link.
+async function testAccess(btn) {
+  const card = btn.closest('.card'), cells = [...card.querySelectorAll('.acc-res')];
+  cells.forEach(c => c.innerHTML = `<span class="muted">${t('m.working')}</span>`);
+  const r = await api('/urls/test', {});
+  cells.forEach(c => {
+    const x = r.ok && r.results.find(v => v.name === c.dataset.name);
+    if (!x) { c.innerHTML = r.ok ? '' : `<span class="tbad">${esc(r.error)}</span>`; return; }
+    const label = x.ok ? (x.code === 401 || x.code === 403 ? t('a.login') : t('a.ok')) : x.code ? `HTTP ${x.code}` : t('a.noAnswer');
+    c.innerHTML = `<span class="dot ${x.ok ? 'ok' : 'bad'}"></span> <span class="${x.ok ? 'tok' : 'tbad'}" title="${esc(x.error || 'HTTP ' + x.code)}">${esc(label)}</span>`;
+  });
+}
 function accessHtml(st) {
   if (st.envMissing) return `<div class="card"><b>${t('a.creds')}</b><p class="tbad" style="margin:6px 0">${t('a.noenv')}</p>
     <div class="row"><input id="cr-user" placeholder="${t('m.user')}" value="Administrator"><input id="cr-pw" type="password" placeholder="${t('a.pw')}"><input id="cr-repo" placeholder="repository" value="repository">
     <button class="btn small primary" onclick="saveCreds()">${t('a.save')}</button></div></div>`;
-  return `<div class="card"><b>${t('a.services')}</b> <span class="muted">· ${t('stk.of')} <b>${esc(st.instance || 'elo')}</b></span><table>${Object.entries(st.urls || {}).map(([k, u]) => `<tr><td>${esc(k)}</td><td><a target="_blank" href="${esc(u)}">${esc(u)}</a></td></tr>`).join('')}</table>
+  return `<div class="card"><div class="row"><b>${t('a.services')}</b> <span class="muted">· ${t('stk.of')} <b>${esc(st.instance || 'elo')}</b></span><button class="btn small right" onclick="testAccess(this)">${t('a.test')}</button></div><table>${Object.entries(st.urls || {}).map(([k, u]) => `<tr><td>${esc(k)}</td><td><a target="_blank" href="${esc(u)}">${esc(u)}</a></td><td class="acc-res" data-name="${esc(k)}"></td></tr>`).join('')}</table>
     <p class="muted">${t('a.remote')}</p></div>
   <div class="card"><div class="row"><b>${t('a.creds')}</b><span class="muted">· ${t('stk.of')} <b>${esc(st.instance || 'elo')}</b></span><button class="btn small right" onclick="togglePw(this)">${t('a.show')}</button></div>
     <table>${Object.entries(st.credentials || {}).map(([k, [u, p]]) => `<tr><td>${esc(k)}</td><td>${esc(u)}</td><td class="pw secret" data-v="${esc(p)}">••••••••</td></tr>`).join('')}</table></div>`;
@@ -1115,9 +1127,9 @@ async function renderEngine(reload) {
   <div class="card"><b>${t('m.services')}</b> <span class="muted">${t('m.servicesNote')}</span>
     <div class="tablewrap"><table><tr><th>${t('m.service')}</th><th>${t('m.state')}</th><th>${t('m.memoryCol')}</th><th></th><th>CPU</th><th></th></tr>
     ${st.containers.map(c => { const on = c.state === 'running', init = /^ix-(setup|import)$/.test(c.service); return `<tr><td><b>${esc(c.service)}</b>${init ? ' <span class="muted">init</span>' : ''}<div class="muted">${esc(c.image.split('/').pop())}</div></td>
-      <td><span class="dot ${on ? 'ok' : (/exited \(0\)/i.test(c.status) ? 'idle' : 'bad')}"></span> <span class="${on ? 'tok' : 'muted'}">${esc(c.status)}</span></td><td>${esc(c.mem.split('/')[0] || '—')}</td>
+      <td><span class="dot ${on ? 'ok' : (/exited \(0\)/i.test(c.status) ? 'idle' : 'bad')}"></span> <span class="${on ? 'tok' : 'muted'}">${esc(init && /exited \(0\)/i.test(c.status) ? t('m.completed') : c.status)}</span></td><td>${esc(c.mem.split('/')[0] || '—')}</td>
       <td><div class="bar"><div style="width:${totalMem ? Math.round(memMB(c.mem) / totalMem * 100) : 0}%"></div></div></td><td>${esc(c.cpu)}</td>
-      <td class="row">${init ? '' : on ? `<button class="btn small" onclick="svc('restart','${c.service}')">${t('m.restart')}</button><button class="btn small" onclick="svc('stop','${c.service}')">${t('m.stop')}</button>`
+      <td class="row">${init ? (on ? '' : `<button class="btn small" onclick="rerunInit('${c.service}')">${t('m.rerun')}</button>`) : on ? `<button class="btn small" onclick="svc('restart','${c.service}')">${t('m.restart')}</button><button class="btn small" onclick="svc('stop','${c.service}')">${t('m.stop')}</button>`
         : `<button class="btn small primary" onclick="svc('start','${c.service}')">${t('m.start')}</button>`}<button class="btn small" onclick="logs('${c.service}')">${t('m.logs')}</button></td></tr>`; }).join('')}
     </table></div><pre class="log" id="adm-log" hidden style="margin-top:10px"></pre></div>
 `;
@@ -1555,6 +1567,7 @@ async function cacheDelete(files) {
   if (!r.ok) alert(r.error);
   CACHE.containers = null; renderCacheCard();
 }
+async function rerunInit(s) { if (confirm(t('m.rerunAsk', { s }))) await svc('rerun', s); }
 async function svc(action, s) { admOut(t('m.working')); const r = await api('/service', { action, services: [s] }); if (!r.ok) admOut(r.error); await renderEngine(true); renderStack(); }
 async function engine(action) { admOut(t('m.working')); const r = await api('/engine', { action }); admOut(r.ok ? r.out : r.error); await new Promise(ok => setTimeout(ok, 1000)); await renderEngine(true); renderInstallations(true); renderStack(); }
 async function logs(s) { const r = await api('/logs/' + s), o = $('adm-log'); o.hidden = false; o.textContent = r.ok ? r.out : r.error; o.scrollTop = 1e9; }

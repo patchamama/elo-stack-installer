@@ -9,6 +9,7 @@ const net = require('net');
 const x = require('./exec');
 const { inventory, fetchCliSecret } = require('../tools/registry-inventory');
 const { acceptEula, webClientCheck } = require('./eula');
+const { serviceUrls, testUrls } = require('./services');
 
 const WANTED_PORT = Number(process.env.ELO_INSTALLER_PORT) || 3200;
 let PORT = WANTED_PORT;
@@ -640,19 +641,8 @@ echo "__MEM__"; free -b | awk '/Mem/ {print $2, $3, $7}'; echo "__DOCKER__"; sys
   const at = p => base.replace(/:\d+$/, ':' + (tg?.portMap?.[p] || p + (tg?.portOffset || 0)));
   return {
     ok: true, installed: !!e, envMissing: !e && containers.length > 0, instance: inst, docker: sect('DOCKER')[0] || 'inactive', memory: { total, used, avail }, containers,
-    // ELO 25 serves the web apps through the IX proxy plugin; ELO 23 and older as separate contexts (/web, /ac, /wf).
     urls: e ? {
-      ...(/^v2[0-3]-/.test(e.ELO_TAG || '') ? { 'Web Client': `${base}/web/`, 'Admin Console': `${base}/ac/`, 'ELO WF (Web Forms)': `${base}/wf/` } : {
-        'Web Client': `${base}/${repo}/plugin/de.elo.ix.plugin.proxy/web/`,
-        'Admin Console': `${base}/${repo}/plugin/de.elo.ix.plugin.proxy/ac/`,
-        'ELO WF (Web Forms)': `${base}/${repo}/plugin/de.elo.ix.plugin.proxy/wf/` }),
-      'Index Server status': `${base}/${repo}/ix?cmd=status`,
-      'IX URL (Java Client / API)': `${base}/${repo}/ix`,
-      'Tomcat manager (server)': `${base}/manager/html`,
-      'Automation Services': at(pt.as) + '/',
-      'Flows': at(pt.flows) + '/',
-      'Elasticsearch (iSearch)': at(pt.search).replace('http:', 'https:') + '/_cluster/health',
-      'pgAdmin': at(pt.pgadmin) + '/',
+      ...serviceUrls({ tag: e.ELO_TAG, repo, ports: pt, base, at }),
       'This installer': `http://localhost:${PORT}/`,
     } : {},
     javaClient: e ? { ixUrl: `${base}/${repo}/ix`, user: e.AUTH_ADMIN_USERNAME || 'Administrator',
@@ -664,9 +654,18 @@ echo "__MEM__"; free -b | awk '/Mem/ {print $2, $3, $7}'; echo "__DOCKER__"; sys
   };
 }));
 
+// Which links of the current instance answer (the addresses are built here, never taken from the request).
+app.post('/api/urls/test', wrap(async () => {
+  const e = await readEnv();
+  if (!e) throw new Error('no installed stack');
+  const base = await baseUrl(e), pt = portsOf(e), tg = x.getMode() === 'ssh' ? x.getTarget() : null;
+  const at = p => base.replace(/:\d+$/, ':' + (tg?.portMap?.[p] || p + (tg?.portOffset || 0)));
+  return { ok: true, results: await testUrls(serviceUrls({ tag: e.ELO_TAG, repo: e.REPO || 'repository', ports: pt, base, at }), { host: process.env.ELO_ACCESS_HOST }) };
+}));
 app.post('/api/service', wrap(async req => {
   const { action, services } = req.body || {};
-  if (!['stop', 'start', 'restart'].includes(action)) throw new Error('bad action');
+  if (!['stop', 'start', 'restart', 'rerun'].includes(action)) throw new Error('bad action');
+  if (action === 'rerun' && !(services || []).every(s => /^ix-(setup|import)$/.test(s))) throw new Error('only one-shot containers can be run again');
   const list = (services || []).map(s => String(s).replace(/[^a-z0-9-]/g, '')).filter(Boolean);
   if (!list.length) throw new Error('no services');
   return { ok: true, out: await elo(`${action} ${list.join(' ')}`, {}, 300) };
@@ -1103,7 +1102,7 @@ async function openViewer(id) {
   if (id === 'desktop') { launch('C:\\Program Files\\Docker\\Docker\\Docker Desktop.exe', []); return { opened: 'Docker Desktop' }; }
   const inst = kind === 'local' || kind === 'ssh' ? instOf(name) : curInstance();
   const e = await readEnv(inst).catch(() => null);
-  return { url: /^v2[0-3]-/.test(e?.ELO_TAG || '') ? `${await baseUrl(e)}/web/` : `${await baseUrl(e)}/${e?.REPO || 'repository'}/plugin/de.elo.ix.plugin.proxy/web/` };
+  return { url: /^v2[01]-/.test(e?.ELO_TAG || '') ? `${await baseUrl(e)}/web/` : `${await baseUrl(e)}/${e?.REPO || 'repository'}/plugin/de.elo.ix.plugin.proxy/web/` };
 }
 app.post('/api/installations/viewer', wrap(async req => ({ ok: true, ...(await openViewer(req.body?.id)) })));
 

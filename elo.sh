@@ -1,12 +1,13 @@
 #!/bin/bash
 # ELO test stack on Docker (official ECK images). Run as root in Linux / the WSL distro, from this directory.
-#   elo.sh env [--force]   create .env (values from the environment, random passwords otherwise) + license
+#   elo.sh env [--force]   create .env (values from the environment; passwords default to "elo") + license
 #   elo.sh pull            get the images: local Docker → local cache backup/*.tar → registry (login needed only then)
 #   elo.sh cache           save the stack's images to the local cache backup/ (for offline installs)
 #   elo.sh sources         which stack images the cache sources (CACHE_SOURCES) contain
 #   elo.sh up              start the stack (sets vm.max_map_count for Elasticsearch)
 #   elo.sh status          container states and ELO URLs
 #   elo.sh stats           memory/CPU per container (JSON lines)
+#   elo.sh rerun <ix-setup|ix-import>     run a one-shot container again
 #   elo.sh stop|start|restart <service...>   manage single services (server, search, as, flows, tr2, ...)
 #   elo.sh enable|disable <as|flows|pgadmin> optional services (persisted in COMPOSE_PROFILES)
 #   elo.sh license [file]  apply a new license (re-runs ix-setup, restarts the server)
@@ -33,7 +34,8 @@ export ELO_INSTANCE=$INST COMPOSE_PROJECT_NAME=$INST COMPOSE_ENV_FILES=$ENVF
 if [ "$(uname -s)" = Darwin ]; then . "$PWD/installer/macos.sh"; export DOCKER_DEFAULT_PLATFORM=linux/amd64; fi
 # Local image cache folder (ELO_CACHE_DIR, absolute path; default backup/ next to elo.sh).
 CACHE=${ELO_CACHE_DIR:-backup}
-rnd() { LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom 2>/dev/null | head -c 16 2>/dev/null; true; }
+# Default password of every account of a new (test) stack; override with the variables listed above.
+DEF_PASSWORD=elo
 
 # License: LICENSE_FILE, elo-license.lic, or the ELO private key (*.pk; ELO then fetches the license from
 # license.services.elo.cloud / license.elo.com, which must be reachable).
@@ -53,7 +55,7 @@ make_env() {
     [ -n "$LIC" ] && [ -f "$LIC" ] || { echo "ERROR: no license: put elo-license.lic (ELO 23: also ELO_23*.txt) or the ELO .pk (ELO 25) into $(pwd)"; exit 1; }
   fi
   if [ ! -f "$ENVF" ] || [ "${1:-}" = --force ]; then
-    local svc=${AUTH_SERVICE_PASSWORD:-$(rnd)} repo=${REPO:-repository}
+    local svc=${AUTH_SERVICE_PASSWORD:-$DEF_PASSWORD} repo=${REPO:-repository}
     command -v htpasswd >/dev/null || apt-get install -y -qq apache2-utils >/dev/null
     # search needs the service password also as bcrypt; "$" doubled for docker compose interpolation.
     local bc; bc=$(htpasswd -nbBC 4 x "$svc" | cut -d: -f2 | sed 's/\$/$$/g')
@@ -73,15 +75,15 @@ ELO_DISPLAY_NAME=${ELO_DISPLAY_NAME:-$repo}
 ELO_LICENSE_TYPE=${ELO_LICENSE_TYPE:-0}
 COMPOSE_PROFILES=${COMPOSE_PROFILES:-as,flows}
 AUTH_ADMIN_USERNAME=${AUTH_ADMIN_USERNAME:-Administrator}
-AUTH_ADMIN_PASSWORD=${AUTH_ADMIN_PASSWORD:-$(rnd)}
+AUTH_ADMIN_PASSWORD=${AUTH_ADMIN_PASSWORD:-$DEF_PASSWORD}
 AUTH_SERVICE_USERNAME=${AUTH_SERVICE_USERNAME:-ELO Service}
 AUTH_SERVICE_PASSWORD=$svc
 AUTH_SERVICE_PASSWORD_BCRYPT=$bc
 DATABASE_USERNAME=${DATABASE_USERNAME:-elodb}
-DATABASE_PASSWORD=${DATABASE_PASSWORD:-$(rnd)}
-KEYSTORE_PASSWORD=${KEYSTORE_PASSWORD:-$(rnd)}
-AUTH_TOMCAT_PASSWORD=${AUTH_TOMCAT_PASSWORD:-$(rnd)}
-AUTH_KARAF_PASSWORD=${AUTH_KARAF_PASSWORD:-$(rnd)}
+DATABASE_PASSWORD=${DATABASE_PASSWORD:-$DEF_PASSWORD}
+KEYSTORE_PASSWORD=${KEYSTORE_PASSWORD:-$DEF_PASSWORD}
+AUTH_TOMCAT_PASSWORD=${AUTH_TOMCAT_PASSWORD:-$DEF_PASSWORD}
+AUTH_KARAF_PASSWORD=${AUTH_KARAF_PASSWORD:-$DEF_PASSWORD}
 IX_URL_PUBLIC=${IX_URL_PUBLIC:-http://localhost:${PORT_SERVER:-9090}/$repo/ix}
 EOF
     chmod 600 "$ENVF"
@@ -208,7 +210,7 @@ resolve_tags() {
 
 cmd=${1:-}; shift || true
 # Commands that need the Docker engine start it if it was stopped (e.g. from the Administration panel).
-case "$cmd" in pull|cache|up|start|restart|license|enable|sources)
+case "$cmd" in pull|cache|up|start|restart|rerun|license|enable|sources)
   docker info >/dev/null 2>&1 || { echo "starting the Docker engine"; systemctl start docker 2>/dev/null || service docker start >/dev/null 2>&1; sleep 3; } ;;
 esac
 # COMPOSE_PROFILES of the env file with profile $2 added ($1=add) or removed ($1=remove); portable (no GNU sed).
@@ -274,6 +276,8 @@ case "$cmd" in
            echo "Admin Console: http://localhost:${PORT_SERVER:-9090}/$REPO/plugin/de.elo.ix.plugin.proxy/ac/" ;;
   stats)   docker stats --no-stream --format '{{json .}}' $(docker compose ps -q) ;;
   stop|start|restart) make_env >/dev/null; docker compose "$cmd" "$@" ;;
+  # One-shot containers (ix-setup, ix-import) run once and exit: create them again to repeat their work.
+  rerun)   make_env >/dev/null; docker compose up -d --force-recreate --no-deps "$@" ;;
   # Optional services by profile (as | flows | pgadmin): enable = add to COMPOSE_PROFILES and start; disable = stop + remove.
   enable)  make_env >/dev/null; p=$1
            grep -q "^COMPOSE_PROFILES=\(.*,\)\{0,1\}$p\(,.*\)\{0,1\}$" "$ENVF" || set_profile add "$p"

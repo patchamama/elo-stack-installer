@@ -512,6 +512,33 @@ Object.assign(I18N.es, {
   "mac.memory": "Memoria de Docker: {gb} GB de {host} GB",
   "mac.fix": "Ejecuta <code>./start.sh</code> para subir la memoria de Docker a 24 GB y activar Rosetta.",
 });
+Object.assign(I18N.en, {
+  "a.test": "Test access",
+  "a.ok": "works",
+  "a.login": "works · sign-in required",
+  "a.noAnswer": "no answer",
+  "m.completed": "completed (ran once)",
+  "m.rerun": "Run again",
+  "m.rerunAsk": "{s} runs once when the stack is installed. Run it again now?",
+});
+Object.assign(I18N.de, {
+  "a.test": "Zugriffe testen",
+  "a.ok": "funktioniert",
+  "a.login": "funktioniert · Anmeldung nötig",
+  "a.noAnswer": "keine Antwort",
+  "m.completed": "abgeschlossen (lief einmal)",
+  "m.rerun": "Erneut ausführen",
+  "m.rerunAsk": "{s} läuft einmal bei der Installation. Jetzt erneut ausführen?",
+});
+Object.assign(I18N.es, {
+  "a.test": "Probar accesos",
+  "a.ok": "funciona",
+  "a.login": "funciona · pide inicio de sesión",
+  "a.noAnswer": "sin respuesta",
+  "m.completed": "completado (corre una vez)",
+  "m.rerun": "Ejecutar de nuevo",
+  "m.rerunAsk": "{s} se ejecuta una vez al instalar. ¿Ejecutarlo de nuevo ahora?",
+});
 let LANG = (() => { try { return localStorage.getItem('elo-lang') || 'en'; } catch { return 'en'; } })();
 function t(key, vars) {
   let s = (I18N[LANG] && I18N[LANG][key]) || I18N.en[key] || key;
