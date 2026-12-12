@@ -77,7 +77,7 @@ pre.log { background:var(--log); color:var(--logtext); font:12px/1.45 var(--mono
 </head>
 <body>
 <header>
-  <div class="logo"></div><h1 id="h-title"></h1>
+  <div class="logo"></div><h1 id="h-title"></h1><span id="h-version" class="muted"></span>
   <div class="tabs" id="tabs"></div>
   <div class="hright">
     <span class="env" id="envinfo"></span>
@@ -1645,6 +1645,7 @@ const envLabel = e => e.mode === 'ssh' ? t('env.ssh', { host: `${e.target.user}@
 async function refreshEnv() { const e = await api('/target'); $('envinfo').textContent = e.ok ? envLabel(e) : ''; $('envinfo').title = e.ok ? `mode: ${e.mode}` : ''; }
 (async () => {
   document.documentElement.lang = LANG; shell();
+  api('/version').then(r => { if (r.ok) $('h-version').textContent = 'v' + r.version; });
   const tg = await api('/target');               // start on the current target (e.g. a VM over SSH)
   W.isWindows = !!tg.isWindows;
   if (tg.mode === 'ssh') W.target = tg.target.kind || 'server';

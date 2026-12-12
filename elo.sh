@@ -29,9 +29,11 @@ INST=${ELO_INSTANCE:-elo}
 case "$INST" in elo|elo[a-z0-9]*) ;; *) echo "ERROR: instance name must start with 'elo' (letters/digits)"; exit 2 ;; esac
 if [ "$INST" = elo ]; then ENVF=.env; else ENVF=instances/$INST/.env; mkdir -p "instances/$INST"; fi
 export ELO_INSTANCE=$INST COMPOSE_PROJECT_NAME=$INST COMPOSE_ENV_FILES=$ENVF
+# macOS (Docker Desktop): stand-ins for the Linux commands; the ELO images exist only as linux/amd64.
+if [ "$(uname -s)" = Darwin ]; then . "$PWD/installer/macos.sh"; export DOCKER_DEFAULT_PLATFORM=linux/amd64; fi
 # Local image cache folder (ELO_CACHE_DIR, absolute path; default backup/ next to elo.sh).
 CACHE=${ELO_CACHE_DIR:-backup}
-rnd() { tr -dc 'A-Za-z0-9' </dev/urandom 2>/dev/null | head -c 16 2>/dev/null; true; }
+rnd() { LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom 2>/dev/null | head -c 16 2>/dev/null; true; }
 
 # License: LICENSE_FILE, elo-license.lic, or the ELO private key (*.pk; ELO then fetches the license from
 # license.services.elo.cloud / license.elo.com, which must be reachable).
@@ -86,7 +88,7 @@ EOF
     echo "$ENVF written (instance $INST)"
   fi
   # The env file may have been edited on Windows: keep it LF-only so sed/compose read clean values.
-  sed -i 's/\r//g' "$ENVF"
+  if grep -q $'\r' "$ENVF"; then local lf; lf=$(tr -d '\r' < "$ENVF"); printf '%s\n' "$lf" > "$ENVF"; fi
   case "${cmd:-}" in pull|cache) resolve_tags ;; esac
   # The license goes in verbatim (multi-line); docker compose reads it from the environment.
   if [ -n "$LIC" ] && [ -f "$LIC" ]; then export ELO_LIC; ELO_LIC=$(tr -d '\r' < "$LIC"); echo "license: $LIC"; else export ELO_LIC=none; fi
@@ -128,9 +130,10 @@ src_get() {   # copies file $1 from the first source that has it into $CACHE/
 ensure_crane() {
   command -v crane >/dev/null 2>&1 && return 0
   command -v curl >/dev/null 2>&1 || { echo "  crane: curl is needed to download it"; return 1; }
-  local arch url tmp dir
+  local arch os url tmp dir
   case "$(uname -m)" in x86_64|amd64) arch=x86_64 ;; aarch64|arm64) arch=arm64 ;; *) echo "  crane: unsupported architecture $(uname -m)"; return 1 ;; esac
-  url="https://github.com/google/go-containerregistry/releases/latest/download/go-containerregistry_Linux_${arch}.tar.gz"
+  os=Linux; [ "$(uname -s)" = Darwin ] && os=Darwin
+  url="https://github.com/google/go-containerregistry/releases/latest/download/go-containerregistry_${os}_${arch}.tar.gz"
   tmp=$(mktemp -d) || return 1; echo "  installing crane from $url"
   if curl -fsSL --max-time 300 "$url" | tar -xz -C "$tmp" crane 2>/dev/null && [ -x "$tmp/crane" ]; then
     dir=/usr/local/bin; [ -w "$dir" ] || dir="${HOME:-/root}/.local/bin"; mkdir -p "$dir"; mv "$tmp/crane" "$dir/crane"
@@ -181,9 +184,9 @@ pull_img() {
   done
   echo "  docker pull failed, trying crane"
   ensure_crane || return 1
-  tmp=$(mktemp "${TMPDIR:-/tmp}/crane-XXXXXX.tar") || return 1
-  if CRANE_HOST=${img%%/*} crane_run pull "$img" "$tmp" && docker load -q -i "$tmp" >/dev/null; then rm -f "$tmp"; return 0; fi
-  rm -f "$tmp"; return 1
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/crane-XXXXXX") || return 1
+  if CRANE_HOST=${img%%/*} crane_run pull "$img" "$tmp/image.tar" && docker load -q -i "$tmp/image.tar" >/dev/null; then rm -rf "$tmp"; return 0; fi
+  rm -rf "$tmp"; return 1
 }
 # ELO publishes each image with its own newest tag per series (v21: server v21-4.4 but as v21-4.1). Where an image has no
 # $ELO_TAG, the newest tag of the same series is used and recorded as ELO_TAG_<SERVICE> in the env file (the compose file
@@ -208,6 +211,15 @@ cmd=${1:-}; shift || true
 case "$cmd" in pull|cache|up|start|restart|license|enable|sources)
   docker info >/dev/null 2>&1 || { echo "starting the Docker engine"; systemctl start docker 2>/dev/null || service docker start >/dev/null 2>&1; sleep 3; } ;;
 esac
+# COMPOSE_PROFILES of the env file with profile $2 added ($1=add) or removed ($1=remove); portable (no GNU sed).
+set_profile() {
+  local cur new="" x
+  cur=$(grep -s '^COMPOSE_PROFILES=' "$ENVF" | head -1 | cut -d= -f2-)
+  for x in $(printf '%s' "$cur" | tr ',' ' '); do [ "$x" = "$2" ] || [ "$x" = none ] || new="$new${new:+,}$x"; done
+  [ "$1" = add ] && new="$new${new:+,}$2"
+  new=$(awk -v v="$new" '/^COMPOSE_PROFILES=/ { print "COMPOSE_PROFILES=" v; next } { print }' "$ENVF"); printf '%s\n' "$new" > "$ENVF"
+}
+
 case "$cmd" in
   env)     make_env "${1:-}" ;;
   # Local first: an image already in Docker is kept, one in the local cache (backup/<ref>.tar) is loaded, one found in a
@@ -248,7 +260,7 @@ case "$cmd" in
              echo "  \"compose\": \"docker-compose-$etag.yml\","
              echo "  \"images\": ["; f=1
              for img in $imgs; do t="$(echo "$img" | tr '/:' '~@').tar"; [ $f = 1 ] || echo ","; f=0
-               printf '    {"ref": "%s", "file": "%s", "size": %s}' "$(js "$img")" "$t" "$(stat -c %s "$CACHE/$t" 2>/dev/null || echo 0)"; done
+               printf '    {"ref": "%s", "file": "%s", "size": %s}' "$(js "$img")" "$t" "$(wc -c < "$CACHE/$t" 2>/dev/null | tr -d ' ' || echo 0)"; done
              echo; echo "  ],"; echo "  \"config\": {"; f=1
              for kv in $(grep -sE '^(PORT_[A-Z_]+|REPO|REPO_LANGUAGE|ELO_LICENSE_TYPE|COMPOSE_PROFILES|AUTH_ADMIN_USERNAME|DATABASE_USERNAME)=' "$ENVF"); do
                [ $f = 1 ] || echo ","; f=0; printf '    "%s": "%s"' "${kv%%=*}" "$(js "${kv#*=}")"; done
@@ -263,11 +275,11 @@ case "$cmd" in
   stop|start|restart) make_env >/dev/null; docker compose "$cmd" "$@" ;;
   # Optional services by profile (as | flows | pgadmin): enable = add to COMPOSE_PROFILES and start; disable = stop + remove.
   enable)  make_env >/dev/null; p=$1
-           grep -q "^COMPOSE_PROFILES=.*\b$p\b" "$ENVF" || sed -i "s/^COMPOSE_PROFILES=\(.*\)/COMPOSE_PROFILES=\1,$p/; s/^COMPOSE_PROFILES=,/COMPOSE_PROFILES=/; s/^COMPOSE_PROFILES=none,/COMPOSE_PROFILES=/" "$ENVF"
-           docker compose --profile "$p" up -d --no-deps $(docker compose --profile "$p" config --services | grep -x -E "$p|$p-worker") ;;
+           grep -q "^COMPOSE_PROFILES=\(.*,\)\{0,1\}$p\(,.*\)\{0,1\}$" "$ENVF" || set_profile add "$p"
+           docker compose --profile "$p" up -d --no-deps $(docker compose --profile "$p" config --services | grep -x -E "$p|$p-worker" || true) ;;
   disable) make_env >/dev/null; p=$1
-           sed -i "s/^\(COMPOSE_PROFILES=.*\)\b$p\b,\?/\1/; s/^\(COMPOSE_PROFILES=.*\),$/\1/" "$ENVF"
-           for s in $(docker compose --profile "$p" config --services | grep -x -E "$p|$p-worker"); do docker compose --profile "$p" rm -sf "$s"; done ;;
+           set_profile remove "$p"
+           for s in $(docker compose --profile "$p" config --services | grep -x -E "$p|$p-worker" || true); do docker compose --profile "$p" rm -sf "$s"; done ;;
   # New license: re-run the ELO setup container with it (writes the license into the repository), then restart the server.
   license) LICENSE_FILE=${1:-${LICENSE_FILE:-}} make_env >/dev/null
            docker compose up -d --force-recreate --no-deps ix-setup

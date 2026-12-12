@@ -47,12 +47,17 @@ function compareTags(a, b) {
 const cacheName = ref => ref.replace(/\//g, '~').replace(/:/g, '@') + '.tar';
 const cacheRef = file => file.replace(/\.tar$/, '').replace(/~/g, '/').replace(/@/g, ':');
 
+// "size|date|file" of every image archive in a folder (BSD ls on macOS has no --time-style).
+const tarList = dir => x.IS_MAC && !x.getTarget()
+  ? `stat -f '%z|%Sm|%N' -t %F ${x.shq(dir)}/*.tar 2>/dev/null`
+  : `ls -l --time-style=+%F ${x.shq(dir)}/*.tar 2>/dev/null | awk '{print $5"|"$6"|"$7}'`;
+
 // Images present in Docker and in the local cache (backup/*.tar) of the Linux environment.
 async function localImages() {
   await x.detect();
   // timeout: a slow or stopped Docker engine must not hide what the cache folder holds (offline use).
   const out = await x.sh(`timeout 20 docker images --format '{{.Repository}}:{{.Tag}}|{{.Size}}' 2>/dev/null; echo "__TAR__"; ` +
-    `ls -l --time-style=+%F ${x.shq(cacheDir())}/*.tar 2>/dev/null | awk '{print $5"|"$6"|"$7}'`, 120);
+    tarList(cacheDir()), 120);
   const [d, t] = out.split('__TAR__');
   const docker = Object.fromEntries(d.split('\n').map(s => s.trim()).filter(s => s.includes('|')).map(s => s.split('|')));
   const tars = (t || '').split('\n').map(s => s.trim()).filter(Boolean).map(l => { const [size, date, f] = l.split('|'); const file = path.posix.basename(f); return { file, ref: cacheRef(file), size: Number(size), date }; });
@@ -144,11 +149,40 @@ async function baseUrl(e) {
 }
 
 // ── Environment & requirements ──────────────────────────────────────────────
+const VERSION = require('./package.json').version;
+app.get('/api/version', (_req, res) => res.json({ ok: true, version: VERSION }));
 app.get('/api/env', wrap(async () => ({ ok: true, platform: process.platform, ...(await x.detect()) })));
+
+// Docker Desktop settings that matter for the amd64 ELO images (settings-store.json in newer versions).
+function dockerDesktopSettings() {
+  const dir = path.join(require('os').homedir(), 'Library', 'Group Containers', 'group.com.docker');
+  for (const f of ['settings-store.json', 'settings.json']) {
+    try { return Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))).map(([k, v]) => [k.toLowerCase(), v])); } catch {}
+  }
+  return null;
+}
+// Same keys as the Linux probe below. vm.max_map_count belongs to Docker Desktop's VM and is not listed.
+const MAC_CHECKS = `
+echo "os=macOS $(sw_vers -productVersion) ($(uname -m))"
+echo "docker=$(docker version --format '{{.Server.Version}}' 2>/dev/null)"
+echo "compose=$(docker compose version --short 2>/dev/null)"
+echo "docker_cli=$(docker --version 2>/dev/null)"
+echo "mem_total=$(docker info --format '{{.MemTotal}}' 2>/dev/null | awk '{printf "%.0f", $1/1024}')"
+echo "mem_avail=$(free -b 2>/dev/null | awk '/Mem:/{printf "%.0f", $7/1024}')"
+echo "disk_free=$(df -k "$HOME" | awk 'NR==2{print $4}')"
+for p in 9090 9060 9010 9200 9204; do o=$(lsof -nP -iTCP:$p -sTCP:LISTEN 2>/dev/null); if [ -z "$o" ]; then echo "port_$p=free"; elif echo "$o" | grep -qi docke; then echo "port_$p=elo"; else echo "port_$p=used"; fi; done
+echo "registry=$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 https://registry.elo.com/v2/)"
+echo "license_server=$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 https://license.services.elo.cloud)"
+echo "logged_in=$(grep -qs registry.elo.com "$HOME/.docker/config.json" && echo yes || echo no)"
+echo "images=$(docker images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null | grep -c registry.elo.com)"
+echo "installed=$(docker ps -a --format '{{.Names}}' 2>/dev/null | grep -Eq '^elo[a-z0-9]*-server$' && echo yes || echo no)"
+echo "running=$(docker ps --format '{{.Names}}' 2>/dev/null | grep -Eq '^elo[a-z0-9]*-server$' && echo yes || echo no)"
+`;
 
 app.get('/api/checks', wrap(async () => {
   const env = await x.detect();
-  const out = await x.sh(`
+  const mac = x.IS_MAC && env.mode === 'linux';
+  const out = await x.sh(mac ? MAC_CHECKS : `
 echo "os=$(. /etc/os-release; echo "$PRETTY_NAME")"
 echo "docker=$(docker version --format '{{.Server.Version}}' 2>/dev/null)"
 echo "compose=$(docker compose version --short 2>/dev/null)"
@@ -174,7 +208,7 @@ echo "running=$(docker ps --format '{{.Names}}' 2>/dev/null | grep -Eq '^elo[a-z
     try { host = JSON.parse(r.out.trim().split('\n').pop()); } catch {}
   }
   const gb = kb => Math.round(Number(kb || 0) / 1048576 * 10) / 10;
-  const items = [
+  let items = [
     // No answer from the probe at all = the Linux side is off/not reachable (WSL shut down), not "everything missing".
     { id: 'linux', label: 'Linux environment', ok: env.mode !== 'none' && !!v.os, fix: !v.os && ['wsl', 'wsl-user'].includes(env.mode) ? 'start-wsl' : 'Install WSL2 + Ubuntu (Windows)',
       value: env.mode === 'linux' ? v.os : env.mode === 'ssh' ? `SSH ${env.target.user}@${env.target.host} — ${v.os || '?'}` : `WSL2 ${env.distro || ''} — ${v.os || 'no answer (WSL off?)'}` },
@@ -191,20 +225,39 @@ echo "running=$(docker ps --format '{{.Names}}' 2>/dev/null | grep -Eq '^elo[a-z
     { id: 'registry', label: 'registry.elo.com reachable', ok: ['200', '401'].includes(v.registry), value: v.registry ? `HTTP ${v.registry}` : '?' },
     { id: 'license', label: 'ELO license server reachable', ok: v.license_server === '200', value: v.license_server ? `HTTP ${v.license_server}` : '?' },
   ];
+  if (mac) {
+    const hostGB = Math.round(require('os').totalmem() / 2 ** 30), dd = dockerDesktopSettings();
+    const small = hostGB >= 32 && gb(v.mem_total) < 23;
+    items = items.filter(i => i.id !== 'mmap').map(i => {
+      if (i.id === 'linux') return { ...i, label: 'macOS', fix: undefined };
+      if (i.id === 'docker') return { ...i, fix: v.docker ? undefined : v.docker_cli ? 'start' : undefined, value: v.docker || (v.docker_cli ? 'Docker Desktop is stopped' : 'install Docker Desktop') };
+      if (i.id === 'memory') return { ...i, label: 'Memory (Docker Desktop VM)', warn: i.warn || small,
+        value: `${i.value} · this Mac: ${hostGB} GB${small ? ' — run ./start.sh to raise Docker to 24 GB' : ''}` };
+      if (i.id === 'disk') return { ...i, label: 'Disk space (Mac)' };
+      return i;
+    });
+    if (process.arch === 'arm64') {
+      const rosetta = dd?.usevirtualizationframeworkrosetta === true;
+      items.push({ id: 'rosetta', label: 'Rosetta (amd64 ELO images)', ok: rosetta, value: rosetta ? 'enabled' : 'off — run ./start.sh to enable it' });
+    }
+  }
   if (host) items.push({ id: 'host', label: 'Windows host memory', ok: host.freeGB >= 12, warn: host.freeGB < 16,
     value: `${host.freeGB} GB free of ${host.totalGB} GB${host.vms?.length ? ` · running VMs: ${host.vms.join(', ')} GB` : ''}` });
   return { ok: true, env, items, loggedIn: v.logged_in === 'yes', images: Number(v.images || 0), installed: v.installed === 'yes', running: v.running === 'yes' };
 }));
 
 // Install Docker Engine + compose plugin (Docker's apt repository) in Ubuntu/Debian.
-app.post('/api/install-docker', wrap(async () => x.startJob('docker', `
+app.post('/api/install-docker', wrap(async () => {
+  if (x.IS_MAC && !x.getTarget()) throw new Error('On macOS install Docker Desktop: https://www.docker.com/products/docker-desktop');
+  return x.startJob('docker', `
 set -e; export DEBIAN_FRONTEND=noninteractive; . /etc/os-release
 install -m 0755 -d /etc/apt/keyrings
 curl -fsSL https://download.docker.com/linux/$ID/gpg -o /etc/apt/keyrings/docker.asc; chmod a+r /etc/apt/keyrings/docker.asc
 echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/$ID \${UBUNTU_CODENAME:-$VERSION_CODENAME} stable" > /etc/apt/sources.list.d/docker.list
 apt-get update -qq; apt-get install -y -qq docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin apache2-utils
 systemctl enable --now docker 2>/dev/null || service docker start
-docker version --format 'Docker {{.Server.Version}} installed'`)));
+docker version --format 'Docker {{.Server.Version}} installed'`);
+}));
 
 // ── Registry ────────────────────────────────────────────────────────────────
 app.post('/api/registry/secret', wrap(async req => {
@@ -610,6 +663,7 @@ app.get('/api/logs/:svc', wrap(async req => ({ ok: true, out: await elo(`logs ${
 app.post('/api/memory/free', wrap(async req => {
   const a = req.body?.action;
   if (a === 'stop-containers') return { ok: true, out: await x.sh('n=$(docker ps -q | wc -l); [ "$n" = 0 ] || docker stop $(docker ps -q) >/dev/null; echo "stopped $n container(s)"', 300) };
+  if (a === 'drop-cache' && x.IS_MAC && !x.getTarget()) return { ok: true, out: 'Not needed on macOS: Docker Desktop manages the memory of its VM.' };
   if (a === 'drop-cache') return { ok: true, out: await x.sh('sync; (echo 3 > /proc/sys/vm/drop_caches) 2>/dev/null || sudo -n sh -c "echo 3 > /proc/sys/vm/drop_caches" 2>/dev/null; echo "page cache released"; free -m | sed -n 2p', 60) };
   throw new Error('bad action');
 }));
@@ -708,7 +762,7 @@ app.use('/help/docs', express.static(DOCS_DIR, { index: false }));
 app.get('/api/images', wrap(async () => {
   const out = await x.sh(`echo "__IMG__"; docker images --format '{{json .}}' 2>/dev/null
 echo "__USED__"; docker ps -a --format '{{.Image}}|{{.Names}}|{{.State}}' 2>/dev/null
-echo "__TAR__"; ls -l --time-style=+%F ${x.shq(cacheDir())}/*.tar 2>/dev/null | awk '{print $5"|"$6"|"$7}'`, 120);
+echo "__TAR__"; ${tarList(cacheDir())}`, 120);
   const sect = n => (out.split(`__${n}__`)[1] || '').split(/__[A-Z]+__/)[0].split('\n').map(s => s.trim()).filter(Boolean);
   const used = {};
   for (const l of sect('USED')) { const [img, name, st] = l.split('|'); (used[img] ||= []).push(`${name} (${st})`); }
@@ -810,7 +864,7 @@ app.get('/api/containers', wrap(async () => {
 }));
 // Docker engine of the Linux side: operating system, kernel, version, resources, image count.
 app.get('/api/docker/info', wrap(async () => {
-  const out = await x.sh(`. /etc/os-release 2>/dev/null; echo "__OS__ $PRETTY_NAME"; echo "__KERNEL__ $(uname -r) $(uname -m)"; echo "__HOST__ $(hostname)"
+  const out = await x.sh(`[ -f /etc/os-release ] && . /etc/os-release; [ "$(uname -s)" = Darwin ] && PRETTY_NAME="macOS $(sw_vers -productVersion)"; echo "__OS__ $PRETTY_NAME"; echo "__KERNEL__ $(uname -r) $(uname -m)"; echo "__HOST__ $(hostname)"
 echo "__DOCKER__ $(docker info --format '{{.ServerVersion}}|{{.OperatingSystem}}|{{.NCPU}}|{{.MemTotal}}|{{.Containers}}|{{.ContainersRunning}}|{{.Images}}|{{.Driver}}' 2>/dev/null)"
 echo "__VIRT__ $(systemd-detect-virt 2>/dev/null)"`, 60);
   const g = k => (new RegExp('__' + k + '__ (.*)').exec(out) || [])[1]?.trim() || '';
@@ -865,6 +919,7 @@ app.post('/api/open', wrap(async req => {
   }
   const vol = { logs: 'logs', archive: 'repository-basis', system: 'repository-system', data: 'data-ix' }[req.body?.what];
   if (!vol) throw new Error('unknown folder');
+  if (x.IS_MAC && !x.getTarget()) throw new Error('On macOS the data volumes live inside the Docker Desktop VM: browse them in Docker Desktop > Volumes');
   // Docker volume of the compose project; make it readable for the file manager (test environment).
   const mp = (await x.sh(`v=$(docker volume ls -q | grep -E '^${curInstance()}_${vol}$' | head -1); m=$(docker volume inspect -f '{{.Mountpoint}}' "$v" 2>/dev/null); ` +
     `[ -n "$m" ] && chmod o+x /var/lib/docker /var/lib/docker/volumes "$(dirname "$m")" 2>/dev/null; [ -n "$m" ] && chmod -R o+rX "$m" 2>/dev/null; echo "$m"`, 120)).trim().split('\n').pop();
@@ -1506,7 +1561,7 @@ app.get('/api/machine/elo', terminals.localOnly, wrap(async req => {
 const server = require('http').createServer(app);
 server.on('listening', () => {
   console.log(`ELO installer: http://localhost:${PORT}${PORT !== WANTED_PORT ? ` (port ${WANTED_PORT} was busy)` : ''}`);
-  if (process.env.ELO_OPEN_BROWSER) { const u = `http://localhost:${PORT}`; try { require('child_process').exec(process.platform === 'win32' ? `start "" ${u}` : `xdg-open ${u}`, { windowsHide: true }).on('error', () => {}); } catch {} }
+  if (process.env.ELO_OPEN_BROWSER) { const u = `http://localhost:${PORT}`; try { require('child_process').exec(process.platform === 'win32' ? `start "" ${u}` : process.platform === 'darwin' ? `open ${u}` : `xdg-open ${u}`, { windowsHide: true }).on('error', () => {}); } catch {} }
 });
 server.on('error', e => {
   if (e.code === 'EADDRINUSE' && PORT < WANTED_PORT + 100) { console.log(`port ${PORT} is busy, trying ${PORT + 1}`); server.listen(++PORT); } else throw e;

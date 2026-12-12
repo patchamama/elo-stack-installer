@@ -1,6 +1,7 @@
 'use strict';
 // Where and how the installer runs shell work.
 //  - Linux (Ubuntu/Debian…): bash directly, Docker Engine on the host.
+//  - macOS: bash as the current user against Docker Desktop, with macos.sh standing in for the Linux commands.
 //  - Windows: inside a WSL2 distro. If the distro belongs to the current Windows user, wsl.exe is called
 //    directly; if this process runs elevated as another account (distros are per user), commands go through a
 //    scheduled task as the signed-in user (winuser.js runWsl), which is slower.
@@ -11,6 +12,7 @@ const os = require('os');
 const path = require('path');
 
 const IS_WIN = process.platform === 'win32';
+const IS_MAC = process.platform === 'darwin';
 const RUN_DIR = IS_WIN ? 'C:\\ProgramData\\hvc-run' : path.join(os.tmpdir(), 'elo-installer');
 const ELO_DIR = path.join(__dirname, '..');
 fs.mkdirSync(RUN_DIR, { recursive: true });
@@ -18,6 +20,8 @@ fs.mkdirSync(RUN_DIR, { recursive: true });
 // C:\x\y -> /mnt/c/x/y (WSL view of a Windows path).
 const toLinux = p => IS_WIN ? '/mnt/' + p[0].toLowerCase() + p.slice(2).replace(/\\/g, '/') : p;
 const shq = s => "'" + String(s).replace(/'/g, "'\\''") + "'";
+// First line of every script run on this Mac (not on an SSH target).
+const macPrelude = () => IS_MAC ? `. ${shq(path.join(__dirname, 'macos.sh'))}\n` : '';
 
 let mode = null, distro = process.env.ELO_WSL_DISTRO || null, seatLib = null;
 
@@ -114,8 +118,9 @@ async function sh(script, timeoutSec = 300) {
   await detect();
   record(mode === 'ssh' ? `ssh ${target.user}@${target.host}` : mode === 'linux' ? 'bash' : `wsl ${distro || ''}`.trim(), script);
   if (mode === 'linux') {
-    const asRoot = process.getuid && process.getuid() !== 0 ? ['sudo', '-n', 'bash', '-s'] : ['bash', '-s'];
-    const r = await run(asRoot[0], asRoot.slice(1), { input: script, timeoutMs: timeoutSec * 1000 });
+    // Docker Desktop needs no root, and macOS has no passwordless sudo.
+    const asRoot = !IS_MAC && process.getuid && process.getuid() !== 0 ? ['sudo', '-n', 'bash', '-s'] : ['bash', '-s'];
+    const r = await run(asRoot[0], asRoot.slice(1), { input: macPrelude() + script, timeoutMs: timeoutSec * 1000 });
     return r.out + r.err;
   }
   if (mode === 'wsl') {
@@ -187,7 +192,7 @@ async function startJob(name, script) {
     return { id };
   }
   const shFile = path.join(RUN_DIR, `${id}.sh`), log = path.join(RUN_DIR, `${id}.log`);
-  fs.writeFileSync(shFile, `#!/bin/bash\n${script}\n`.replace(/\r/g, ''));
+  fs.writeFileSync(shFile, `#!/bin/bash\n${macPrelude()}${script}\n`.replace(/\r/g, ''));
   // The log is created by the job itself (in WSL it runs as the interactive user, who cannot write to a file the
   // elevated installer created here); readLog treats a missing log as empty.
   // With systemd (WSL with systemd=true) the job runs as a transient unit: processes started from a wsl.exe session
@@ -206,4 +211,4 @@ function ps(script, timeoutMs = 120000) {
 }
 
 module.exports = { detect, sh, shLocal, shOn, nodeJob, startJob, history, record, readLog, ps, run, toLinux, shq, setTarget, getTarget, deployRemote, eloDir,
-  IS_WIN, RUN_DIR, ELO_DIR, REMOTE_DIR, getMode: () => mode, getDistro: () => distro, getSeatLib: () => seatLib };
+  IS_WIN, IS_MAC, RUN_DIR, ELO_DIR, REMOTE_DIR, getMode: () => mode, getDistro: () => distro, getSeatLib: () => seatLib };

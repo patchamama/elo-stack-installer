@@ -19,8 +19,12 @@ requisitos, lista las imágenes disponibles, pide credenciales y licencia, insta
 > Las imágenes de ELO están en un registro privado y requieren cuenta de **partner/cliente de ELO**.
 > Este proyecto no contiene imágenes, credenciales ni licencias (`.env`, `*.pk`, `*.txt`, `*.lic` están en `.gitignore`).
 
-**Arranque:** `start.bat` (Windows, pide administrador) o `./start.sh` (Linux); la primera vez
+**Arranque:** `start.bat` (Windows, pide administrador) o `./start.sh` (macOS y Linux); la primera vez
 hace `npm install`. Interfaz en http://localhost:3200. Requiere Node.js 18+.
+
+**macOS:** requiere Docker Desktop; sin `sudo`. `./start.sh` comprueba los requisitos y, previa confirmación, reinicia
+Docker Desktop con 24 GB de memoria (Mac con 32 GB o más) y emulación Rosetta (Apple Silicon: las imágenes de ELO son
+`linux/amd64`). Con `ELO_YES=1` se aplica sin preguntar. Hyper-V, WSL y las funciones de escritorio Linux no están disponibles en macOS.
 
 ## Dónde están las imágenes
 
