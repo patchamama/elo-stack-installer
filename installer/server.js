@@ -766,7 +766,7 @@ app.get('/api/stack/addons', wrap(async req => {
   await x.detect();
   const out = await x.sh(`V=/var/lib/docker/volumes
 echo "__IMG__"; docker ps -a --filter "label=com.docker.compose.project=${inst}" --format '{{.Image}} {{.Names}}' 2>/dev/null
-echo "__FILES__"; for v in plugins data-ix data-eloam repository-basis; do find "$V/${inst}_$v/_data" -maxdepth 6 \( -iname '*docxtractor*' -o -iname '*docxtract*' -o -iname '*invoice*' -o -iname '*contract*' -o -iname '*datev*' -o -iname '*bs-common*' -o -iname '*bs_common*' -o -iname '*bs-contact*' -o -iname '*bs_contact*' -o -iname '*bs-development*' -o -iname '*bs_development*' -o -iname '*business*solution*' \) 2>/dev/null | head -40; done`, 120);
+echo "__FILES__"; for v in plugins data-ix data-eloam repository-basis; do find "$V/${inst}_$v/_data" -maxdepth 6 \\( -iname '*docxtractor*' -o -iname '*docxtract*' -o -iname '*invoice*' -o -iname '*contract*' -o -iname '*datev*' -o -iname '*bs-common*' -o -iname '*bs_common*' -o -iname '*bs-contact*' -o -iname '*bs_contact*' -o -iname '*bs-development*' -o -iname '*bs_development*' -o -iname '*business*solution*' \\) 2>/dev/null | head -40; done`, 120);
   const evid = {};
   for (const l of out.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('__')))
     for (const [k, re] of Object.entries(ADDONS)) if (re.test(l)) (evid[k] ||= []).push(l.replace(/^.*_data\//, ''));
