@@ -208,7 +208,7 @@ echo "docker_cli=$(docker --version 2>/dev/null)"
 echo "docker_active=$(systemctl is-active docker 2>/dev/null || (pgrep dockerd >/dev/null && echo active) || echo inactive)"
 echo "mem_total=$(awk '/MemTotal/{print $2}' /proc/meminfo)"
 echo "mem_avail=$(awk '/MemAvailable/{print $2}' /proc/meminfo)"
-root=$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || echo /); echo "disk_free=$(df -k --output=avail "$root" 2>/dev/null | tail -1)"
+root=$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || echo /); [ -d "$root" ] || root=/; echo "disk_free=$(df -k --output=avail "$root" 2>/dev/null | tail -1)"
 echo "max_map_count=$(sysctl -n vm.max_map_count)"
 for p in 9090 9060 9010 9200 9204; do o=$(ss -ltnp 2>/dev/null | grep ":$p "); if [ -z "$o" ]; then echo "port_$p=free"; elif echo "$o" | grep -q docker; then echo "port_$p=elo"; else echo "port_$p=used"; fi; done
 echo "registry=$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 https://registry.elo.com/v2/)"
@@ -1493,6 +1493,7 @@ const terminals = require('./terminal')({ app, wrap, SSH_KEY, VM_DIR: prov.VM_DI
 
 require('./elolinks')({ app, wrap, terminals, localOnly: terminals.localOnly });
 require('./snapshots')({ app, wrap, x, instOf });
+require('./dockerdisk')({ app, wrap, x });
 
 // ELO / database credentials of a machine, typed by the user and kept (same protected store as the machine access data).
 // Test systems usually have elo/elo for ELO and elodb/elodb for the databases: "defaults" tries those.

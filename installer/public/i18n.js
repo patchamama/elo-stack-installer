@@ -593,6 +593,33 @@ Object.assign(I18N.es, {
 Object.assign(I18N.en, { 'i.docxtractor': "DocXtractor Lab (test bench that imports into this ELO; built from GitHub on first use)" });
 Object.assign(I18N.de, { 'i.docxtractor': "DocXtractor Lab (Testumgebung mit Import in dieses ELO; wird beim ersten Mal aus GitHub gebaut)" });
 Object.assign(I18N.es, { 'i.docxtractor': "DocXtractor Lab (banco de pruebas que importa en este ELO; se construye desde GitHub la primera vez)" });
+Object.assign(I18N.en, {
+  "r.freeDisk": "Free up Docker space",
+  "r.diskNote": "Removes things Docker can download or build again. Data volumes (ELO repository and database) are never removed. It affects everything in this Docker, not only ELO.",
+  "r.diskCache": "Remove build cache",
+  "r.diskImages": "Remove unused images",
+  "r.diskContainers": "Remove stopped containers",
+  "r.diskConfirm": "{what}? This applies to every project in this Docker, not only ELO.",
+});
+Object.assign(I18N.de, {
+  "r.freeDisk": "Docker-Speicher freigeben",
+  "r.diskNote": "Entfernt, was Docker erneut laden oder bauen kann. Datenvolumes (ELO-Repository und Datenbank) werden nie entfernt. Betrifft alles in diesem Docker, nicht nur ELO.",
+  "r.diskCache": "Build-Cache entfernen",
+  "r.diskImages": "Unbenutzte Images entfernen",
+  "r.diskContainers": "Gestoppte Container entfernen",
+  "r.diskConfirm": "{what}? Das gilt für alle Projekte in diesem Docker, nicht nur ELO.",
+});
+Object.assign(I18N.es, {
+  "r.freeDisk": "Liberar espacio de Docker",
+  "r.diskNote": "Quita lo que Docker puede volver a descargar o construir. Los volúmenes de datos (repositorio y base de datos de ELO) nunca se borran. Afecta a todo lo que hay en este Docker, no solo a ELO.",
+  "r.diskCache": "Borrar caché de compilación",
+  "r.diskImages": "Borrar imágenes sin usar",
+  "r.diskContainers": "Borrar contenedores detenidos",
+  "r.diskConfirm": "¿{what}? Se aplica a todos los proyectos de este Docker, no solo a ELO.",
+});
+Object.assign(I18N.en, { "l.used": "Used before for ELO {v}", "l.use": "Use" });
+Object.assign(I18N.de, { "l.used": "Zuletzt für ELO {v} verwendet", "l.use": "Verwenden" });
+Object.assign(I18N.es, { "l.used": "Usadas antes para ELO {v}", "l.use": "Usar" });
 let LANG = (() => { try { return localStorage.getItem('elo-lang') || 'en'; } catch { return 'en'; } })();
 function t(key, vars) {
   let s = (I18N[LANG] && I18N[LANG][key]) || I18N.en[key] || key;

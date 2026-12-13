@@ -92,6 +92,7 @@ pre.log { background:var(--log); color:var(--logtext); font:12px/1.45 var(--mono
 <main id="help-view" class="single" hidden><section class="page" style="max-width:1000px" id="help-page"></section></main>
 
 <script src="i18n.js"></script>
+<script src="licenses.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
@@ -696,9 +697,25 @@ async function requirements() {
   const r = await api('/checks'); W.checks = r;
   if (!r.ok) { $('checks').innerHTML = `<span class="tbad">${esc(r.error)}</span>`; return; }
   $('checks').innerHTML = r.items.map(c => `<div class="check"><span class="dot ${c.ok ? (c.warn ? 'warn' : 'ok') : 'bad'}"></span>
-    <div>${esc(c.label)}${!c.ok && c.fix === 'install' ? ` <button class="btn small" onclick="installDocker()">${t('r.installDocker')}</button>` : ''}${!c.ok && c.fix === 'start' ? ` <button class="btn small primary" onclick="reqStart('start-docker')">${t('r.startDocker')}</button>` : ''}${c.id === 'memory' && c.warn ? ` <button class="btn small primary" onclick="memFreePanel()">${t('r.freeMem')}</button>` : ''}${!c.ok && c.fix === 'start-wsl' ? ` <button class="btn small primary" onclick="reqStart('start-wsl')">${t('r.startWsl')}</button>` : ''}</div><div class="v">${esc(c.value)}</div></div>`).join('') +
+    <div>${esc(c.label)}${!c.ok && c.fix === 'install' ? ` <button class="btn small" onclick="installDocker()">${t('r.installDocker')}</button>` : ''}${!c.ok && c.fix === 'start' ? ` <button class="btn small primary" onclick="reqStart('start-docker')">${t('r.startDocker')}</button>` : ''}${c.id === 'disk' && !c.ok ? ` <button class="btn small primary" onclick="diskPanel()">${t('r.freeDisk')}</button>` : ''}${c.id === 'memory' && c.warn ? ` <button class="btn small primary" onclick="memFreePanel()">${t('r.freeMem')}</button>` : ''}${!c.ok && c.fix === 'start-wsl' ? ` <button class="btn small primary" onclick="reqStart('start-wsl')">${t('r.startWsl')}</button>` : ''}</div><div class="v">${esc(c.value)}</div></div>`).join('') +
     `<div id="dockerjob"></div>${r.installed ? `<p class="muted">${t('r.existing', { state: r.running ? t('r.running') : t('r.stopped') })}</p>` : ''}`;
   setNav(!r.items.some(c => !c.ok && ['linux', 'docker', 'compose', 'disk'].includes(c.id)));
+}
+// Low disk space: show what Docker uses and remove what was chosen (never data volumes).
+async function diskPanel(done) {
+  $('dockerjob').innerHTML = `<div class="card" style="margin-top:10px"><b>${t('r.freeDisk')}</b><p class="muted" style="margin:4px 0 8px">${t('r.diskNote')}</p>
+    <pre class="log" id="disk-out">${esc(done ?? t('m.working'))}</pre>
+    <div class="row">${[['build-cache', 'r.diskCache'], ['images', 'r.diskImages'], ['containers', 'r.diskContainers']].map(([w, k]) => `<button class="btn small" onclick="diskFree('${w}', '${k}')">${t(k)}</button>`).join('')}</div></div>`;
+  if (done !== undefined) return;
+  const r = await api('/disk/usage');
+  $('disk-out').textContent = r.out || r.error;
+}
+async function diskFree(what, label) {
+  if (!confirm(t('r.diskConfirm', { what: t(label) }))) return;
+  $('disk-out').textContent = t('m.working');
+  const r = await api('/disk/free', { what });
+  await requirements();
+  diskPanel(r.out || r.error);
 }
 // Low memory in the Linux side: stop containers, release the cache or restart WSL / Docker.
 function memFreePanel() {
@@ -888,17 +905,29 @@ function saveCache() {
 // ── 5 License ────────────────────────────────────────────────────────────────
 function license() {
   $('page').innerHTML = `<h2>${t('l.title')}</h2><p class="lead">${t('l.lead')}</p><div class="explain">${t('l.explain')}</div>
-    <div class="card"><input type="file" id="lic-file" onchange="uploadLicense(this.files[0])"><div id="lic-info" style="margin-top:10px">${W.license ? licInfo(W.license) : ''}</div></div>` + nav(!!W.license);
+    <div class="card"><input type="file" id="lic-file" onchange="uploadLicense(this.files[0])">${usedLicensesHtml()}<div id="lic-info" style="margin-top:10px">${W.license ? licInfo(W.license) : ''}</div></div>` + nav(!!W.license);
+}
+// Licenses used before with the same ELO major version (kept in this browser).
+function usedLicensesHtml() {
+  const list = licensesFor(localStorage, W.cfg.ELO_TAG);
+  if (!list.length) return '';
+  return `<div style="margin-top:10px"><b>${t('l.used', { v: majorOf(W.cfg.ELO_TAG) })}</b>${list.map((l, i) => `<div class="row" style="margin-top:4px"><button class="btn small ${i ? '' : 'primary'}" onclick="useLicense(${i})">${t('l.use')}</button><span>${esc(l.name)}</span><span class="muted">ELO ${l.versions.join(', ')}</span></div>`).join('')}</div>`;
+}
+async function useLicense(i) {
+  const l = licensesFor(localStorage, W.cfg.ELO_TAG)[i];
+  if (l) await sendLicense(l.name, l.content);
 }
 const licInfo = l => `<span class="tok">✓ ${esc(l.name)}</span> — ${l.type === 'private-key' ? t('l.key') : t('l.text')}` +
   (Object.keys(l.fields || {}).length ? `<table style="margin-top:8px">${Object.entries(l.fields).map(([k, v]) => `<tr><td class="muted">${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>` : '') +
   (l.type === 'license-text' && !Object.keys(l.fields).some(k => /WEB/i.test(k)) ? `<p class="twarn">${t('l.noweb')}</p>` : '');
 const fileB64 = async f => btoa(String.fromCharCode(...new Uint8Array(await f.arrayBuffer())));
 async function uploadLicense(f) {
-  if (!f) return;
-  const r = await api('/license', { name: f.name, content: await fileB64(f) });
+  if (f) await sendLicense(f.name, await fileB64(f));
+}
+async function sendLicense(name, content) {
+  const r = await api('/license', { name, content });
   $('lic-info').innerHTML = r.ok ? licInfo(r) : `<span class="tbad">${esc(r.error)}</span>`;
-  if (r.ok) { W.license = r; setNav(true); }
+  if (r.ok) { W.license = { ...r, content }; rememberLicense(localStorage, W.license, W.cfg.ELO_TAG); setNav(true); }
 }
 
 // ── 6 Configuration ──────────────────────────────────────────────────────────
@@ -970,6 +999,7 @@ async function runInstall() {
   // The IX URL follows the instance's server port unless the user typed one.
   if (!body.IX_URL_PUBLIC && c.PORT_SERVER !== 9090) body.IX_URL_PUBLIC = `http://localhost:${c.PORT_SERVER}/${c.REPO}/ix`;
   $('go').disabled = true; $('inst').hidden = false;
+  if (W.license) rememberLicense(localStorage, W.license, c.ELO_TAG); // the version may have changed after the upload
   const j = await api('/install', body); if (!j.id) { $('ilog').textContent = j.error; $('go').disabled = false; return; }
   const steps = []; let pct = 3;
   stream(j.id, line => {
@@ -1612,6 +1642,7 @@ async function admLicense(f) {
   if (!f) return;
   const u = await api('/license', { name: f.name, content: await fileB64(f) });
   if (!u.ok) return $('adm-lic-msg').innerHTML = `<span class="tbad">${esc(u.error)}</span>`;
+  rememberLicense(localStorage, { name: f.name, content: await fileB64(f) }, CACHE.status?.settings?.ELO_TAG);
   $('adm-lic-msg').innerHTML = licInfo(u) + '<div id="lic-job" style="margin-top:6px"></div>';
   runJob('/license/apply', {}, $('lic-job'));
 }
