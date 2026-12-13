@@ -19,6 +19,7 @@ function serviceUrls({ tag, repo, ports, base, at }) {
     'Elasticsearch (iSearch)': `${at(ports.search).replace(/^http:/, 'https:')}/_cluster/health`,
     'pgAdmin': `${at(ports.pgadmin)}/`,
     ...(ports.docxtractor ? { 'DocXtractor Lab': `${at(ports.docxtractor)}/` } : {}),
+    ...(ports.explorer ? { 'IX API (Swagger)': `${at(ports.explorer)}/`, 'Search explorer': `${at(ports.explorer)}/search/` } : {}),
   };
 }
 

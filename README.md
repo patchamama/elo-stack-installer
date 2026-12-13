@@ -108,6 +108,7 @@ licenses (`Missing Webclient Server License`). Memory in use ~10.8 GB.
 
 ### New in 0.5.0
 
+- **Explorers** (optional, this computer only): Swagger UI with the whole IX API (`http://localhost:5100/`) and a search page with examples over ELO's index (`/search/`; it ignores ELO permissions). pgAdmin updated to 9.20.
 - **Tools tab** (Apple Silicon): run ELO's Java services natively with arm64 copies of the images, or go back to the originals under Rosetta (`./elo.sh arm64 on|off`); save the copies as `.tar`. The originals are never modified. The Textreader cannot be converted; keep Rosetta enabled. Tests only: ELO does not support converted images.
 - **DocXtractor Lab in Docker**: connection preset from the installation, simulated DocXtractor, and SQL Server 2022 with the DocXtractor databases (selecting the Lab accepts the Microsoft SQL Server EULA; Developer edition, not for production). The SQL password is `Elo-DocX-2026` (SQL Server rejects weak ones).
 

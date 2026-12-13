@@ -76,3 +76,10 @@ test('DocXtractor Lab (with SQL Server) is only enabled after its EULA is accept
   assert.match(s.envFile(), /^COMPOSE_PROFILES=.*\bdocxtractor\b/m);
   assert.strictEqual(s.envFile().match(/MSSQL_ACCEPT_EULA/g).length, 1);
 });
+
+test('the explorers are linked only when enabled', () => {
+  const args = { tag: 'v23-6.6', repo: 'repository', base: 'http://localhost:9090', at: p => `http://localhost:${p}`, ports: { ...PORTS, explorer: 5100 } };
+  assert.strictEqual(serviceUrls(args)['Search explorer'], 'http://localhost:5100/search/');
+  assert.strictEqual(serviceUrls(args)['IX API (Swagger)'], 'http://localhost:5100/');
+  assert.strictEqual(serviceUrls({ ...args, ports: { ...args.ports, explorer: 0 } })['Search explorer'], undefined);
+});

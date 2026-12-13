@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ELO search explorer</title>
+<style>
+  :root { --orange: #ee7203; --bg: #f4f5f7; --card: #fff; --text: #222; --muted: #667; --line: #dde; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #16181d; --card: #20232a; --text: #e8e8ea; --muted: #9aa; --line: #333845; } }
+  body { margin: 0; font: 14px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  header { background: var(--orange); color: #fff; padding: 12px 24px; display: flex; gap: 20px; align-items: baseline; }
+  header h1 { margin: 0; font-size: 18px; } header a { color: #fff; }
+  main { max-width: 1100px; margin: 0 auto; padding: 18px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin-bottom: 14px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  input, textarea, button { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; }
+  input { flex: 1; min-width: 240px; } textarea { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; min-height: 160px; }
+  button { cursor: pointer; } button.primary { background: var(--orange); border-color: var(--orange); color: #fff; }
+  .muted { color: var(--muted); } em { background: #ffd88a; color: #222; font-style: normal; }
+  .hit h3 { margin: 0 0 4px; font-size: 15px; } .tag { border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; font-size: 12px; margin-right: 4px; }
+  pre { white-space: pre-wrap; word-break: break-word; margin: 8px 0 0; }
+</style>
+</head>
+<body>
+<header><h1>ELO search explorer</h1><a href="/">IX API (Swagger)</a></header>
+<main>
+  <div class="card">
+    <form id="form" class="row"><input id="q" placeholder="Words, &quot;a phrase&quot;, or FIELD:value (query string syntax)" autofocus><button class="primary">Search</button></form>
+    <p class="muted">Searches ELO's iSearch index: names, document content (OCR / full text) and form fields. Test tool: it ignores ELO permissions.</p>
+    <b>Examples</b><div id="examples" class="row" style="margin-top:6px"></div>
+  </div>
+  <details class="card"><summary>Elasticsearch request (editable)</summary><textarea id="body" spellcheck="false"></textarea><div class="row"><button id="run">Run this request</button><button id="fields">List index fields</button></div></details>
+  <div id="out"></div>
+</main>
+<script>
+const EXAMPLES = [
+  ['Word in names and content', 'Computerblitz'],
+  ['Exact phrase', '"Zahlbar bis"'],
+  ['Two words, both required', 'Monitor AND Tastatur'],
+  ['Words that start with…', 'Rech*'],
+  ['Spelling mistake allowed', 'Computerblits~1'],
+  ['Only document content', 'summary_none:IBAN'],
+  ['Only names', 'title_none:LAB'],
+  ['Documents of one form', 'sord_maskName:Beleg'],
+  ['Invoice number (code)', 'LINE_ACCOUNTING_NUMBER:CB-2026*'],
+  ['Vendor VAT number', 'LINE_VENDOR_VAT_ID_NO:DE654987321'],
+  ['Form field by value', 'LINE_DX_STATUS:Done'],
+  ['Changed in the last day', 'version_lastupdate:* AND sord_tstamp:[now-1d TO *]'],
+];
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+// Highlight marks are restored after escaping: document content is never inserted as HTML.
+const marked = (s) => esc(s).replace(/&lt;(\/?)em&gt;/g, '<$1em>');
+const request = (query) => ({
+  size: 25,
+  query: { query_string: { query, default_operator: 'AND' } },
+  stored_fields: ['*'],
+  highlight: { require_field_match: false, fields: { '*': { fragment_size: 160, number_of_fragments: 3 } } },
+});
+
+async function es(body) {
+  const res = await fetch('/es/search', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error?.root_cause?.[0]?.reason || `iSearch answered ${res.status}`);
+  return data;
+}
+
+async function run(body) {
+  $('out').innerHTML = '<div class="card muted">Searching…</div>';
+  try {
+    const data = await es(body);
+    const hits = data.hits?.hits ?? [];
+    const first = (hit, name) => hit.fields?.[name]?.[0];
+    // Content is indexed apart from the entry: read the entries' names and forms for the hits.
+    const guids = [...new Set(hits.map((h) => first(h, 'sord_guid') || h._id))];
+    const entries = new Map();
+    if (guids.length) {
+      const found = await es({ size: 100, stored_fields: ['*'], query: { bool: { filter: [{ terms: { sord_guid: guids } }] } } });
+      for (const h of found.hits.hits) if (first(h, 'title_none') || first(h, 'title_en')) entries.set(first(h, 'sord_guid'), h.fields);
+    }
+    $('out').innerHTML = `<p class="muted">${data.hits.total.value} hits in ${data.took} ms</p>` + hits.map((hit) => {
+      const guid = first(hit, 'sord_guid') || hit._id;
+      const fields = { ...entries.get(guid), ...hit.fields };
+      const get = (name) => fields[name]?.[0];
+      const lines = Object.keys(fields).filter((k) => k.startsWith('LINE_') && !k.startsWith('LINE_ELO') && !k.includes('.')).map((k) => `<span class="tag">${esc(k.slice(5))}: ${esc(fields[k].join(', '))}</span>`);
+      const marks = Object.entries(hit.highlight ?? {}).slice(0, 3).map(([k, v]) => `<div><span class="muted">${esc(k)}</span> ${v.map(marked).join(' … ')}</div>`);
+      return `<div class="card hit"><h3>${esc(get('title_none') || get('title_en') || '(content)')}</h3>
+        <div><span class="tag">${esc(get('sord_maskName') || get('elo_es_doctype') || '')}</span><span class="tag">id ${esc(get('elo_id') ?? '?')}</span> <span class="muted">${esc(guid)}</span></div>
+        <div>${lines.join(' ')}</div>${marks.join('')}</div>`;
+    }).join('');
+  } catch (error) {
+    $('out').innerHTML = `<div class="card">${esc(error.message)}</div>`;
+  }
+}
+
+function search(query) {
+  $('q').value = query;
+  const body = request(query);
+  $('body').value = JSON.stringify(body, null, 2);
+  run(body);
+}
+$('form').onsubmit = (e) => { e.preventDefault(); if ($('q').value.trim()) search($('q').value.trim()); };
+$('run').onclick = () => { try { run(JSON.parse($('body').value)); } catch (e) { $('out').innerHTML = `<div class="card">${esc(e.message)}</div>`; } };
+$('fields').onclick = async () => {
+  const mapping = await (await fetch('/es/fields')).json();
+  const names = [...new Set(Object.values(mapping).flatMap((i) => Object.entries(i.mappings?.properties ?? {}).map(([k, v]) => `${k} (${v.type})`)))].sort();
+  $('out').innerHTML = `<div class="card"><pre>${esc(names.join('\n'))}</pre></div>`;
+};
+for (const [label, query] of EXAMPLES) {
+  const button = document.createElement('button');
+  button.textContent = label; button.title = query; button.onclick = () => search(query);
+  $('examples').append(button);
+}
+$('body').value = JSON.stringify(request('Computerblitz'), null, 2);
+</script>
+</body>
+</html>

@@ -79,6 +79,7 @@ node tools/inventory-md.js inventory.json elo-docker-list.md --readme README.md
 
 ### Novedades en 0.5.0
 
+- **Exploradores** (opcional, solo este equipo): Swagger UI con toda la API IX (`http://localhost:5100/`) y una página de búsqueda con ejemplos sobre el índice de ELO (`/search/`; ignora los permisos de ELO). pgAdmin actualizado a 9.20.
 - **Pestaña Herramientas** (Apple Silicon): ejecutar los servicios Java de ELO en nativo con copias arm64 de las imágenes, o volver a las originales bajo Rosetta (`./elo.sh arm64 on|off`); guardar las copias como `.tar`. Las originales nunca se modifican. El Textreader no se puede convertir; deje Rosetta activado. Solo para pruebas: ELO no da soporte a imágenes convertidas.
 - **DocXtractor Lab en Docker**: conexión precargada desde la instalación, DocXtractor simulado y SQL Server 2022 con las bases de datos de DocXtractor (al marcar el Lab se acepta la EULA de Microsoft SQL Server; edición Developer, no apta para producción). La contraseña de SQL es `Elo-DocX-2026` (SQL Server rechaza las débiles).
 

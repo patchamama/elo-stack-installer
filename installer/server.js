@@ -94,9 +94,11 @@ const parseEnv = txt => Object.fromEntries(String(txt).replace(/\r/g, '').split(
   .map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
 // Host ports of an instance from its env (defaults = the standard ELO ports).
 const portsOf = e => ({ server: +e?.PORT_SERVER || 9090, as: +e?.PORT_AS || 9060, flows: +e?.PORT_FLOWS || 9010,
-  search: +e?.PORT_SEARCH || 9200, searchT: +e?.PORT_SEARCH_T || 9204, pgadmin: +e?.PORT_PGADMIN || 5050, docxtractor: +e?.PORT_DOCXTRACTOR || 5200 + (+e?.PORT_SERVER || 9090) - 9090 });
+  search: +e?.PORT_SEARCH || 9200, searchT: +e?.PORT_SEARCH_T || 9204, pgadmin: +e?.PORT_PGADMIN || 5050, docxtractor: +e?.PORT_DOCXTRACTOR || 5200 + (+e?.PORT_SERVER || 9090) - 9090,
+  explorer: +e?.PORT_EXPLORER || 5100 + (+e?.PORT_SERVER || 9090) - 9090 });
 // Ports of the listed links: the lab only when it is enabled.
-const linkPorts = e => ({ ...portsOf(e), docxtractor: /\bdocxtractor\b/.test(e?.COMPOSE_PROFILES || '') ? portsOf(e).docxtractor : 0 });
+const linkPorts = e => ({ ...portsOf(e), docxtractor: /\bdocxtractor\b/.test(e?.COMPOSE_PROFILES || '') ? portsOf(e).docxtractor : 0,
+  explorer: /\bexplorer\b/.test(e?.COMPOSE_PROFILES || '') ? portsOf(e).explorer : 0 });
 
 // Run elo.sh (CRLF-safe copy) with optional environment, for the current (or given) instance.
 const elo = async (args, env = {}, t = 600) => { await x.detect(); return x.sh(
@@ -926,7 +928,7 @@ echo "__STEP__ Done"`);
 // ── Optional services (as | flows | pgadmin) ────────────────────────────────
 app.post('/api/optional', wrap(async req => {
   const { name, enable } = req.body || {};
-  if (!['as', 'flows', 'pgadmin', 'docxtractor'].includes(name)) throw new Error('unknown optional service');
+  if (!['as', 'flows', 'pgadmin', 'docxtractor', 'explorer'].includes(name)) throw new Error('unknown optional service');
   const env = name === 'docxtractor' && enable && req.body.acceptEula === true ? { MSSQL_ACCEPT_EULA: 'Y' } : {};
   return { ok: true, out: await elo(`${enable ? 'enable' : 'disable'} ${name}`, env, 900) };
 }));
@@ -1409,7 +1411,7 @@ done`, 120);
     PORT_SEARCH: cont.search?.ports['9200'], PORT_SEARCH_T: cont.search?.ports['9204'], PORT_PGADMIN: cont.pgadmin?.ports['80'],
     ELO_TAG: tag(cont.server.image), ELO_SEARCH_TAG: cont.search ? tag(cont.search.image) : undefined,
     REPO: get('IX_APP_PATH') || get('REPO_NAME'), REPO_LANGUAGE: get('REPO_LANGUAGE'), ELO_DISPLAY_NAME: get('ELO_DISPLAY_NAME'), ELO_LICENSE_TYPE: get('ELO_LICENSE_TYPE'),
-    COMPOSE_PROFILES: ['as', 'flows', 'pgadmin', 'docxtractor'].filter(p => cont[p]).join(','), MSSQL_ACCEPT_EULA: cont.mssql ? 'Y' : undefined,
+    COMPOSE_PROFILES: ['as', 'flows', 'pgadmin', 'docxtractor', 'explorer'].filter(p => cont[p]).join(','), MSSQL_ACCEPT_EULA: cont.mssql ? 'Y' : undefined,
     AUTH_ADMIN_USERNAME: get('AUTH_ADMIN_USERNAME'), AUTH_ADMIN_PASSWORD: get('AUTH_ADMIN_PASSWORD'),
     AUTH_SERVICE_USERNAME: get('AUTH_SERVICE_USERNAME'), AUTH_SERVICE_PASSWORD: get('AUTH_SERVICE_PASSWORD'), AUTH_SERVICE_PASSWORD_BCRYPT: get('AUTH_SERVICE_PASSWORD_BCRYPT'),
     DATABASE_USERNAME: get('DATABASE_USERNAME'), DATABASE_PASSWORD: get('DATABASE_PASSWORD'), KEYSTORE_PASSWORD: get('KEYSTORE_PASSWORD'),

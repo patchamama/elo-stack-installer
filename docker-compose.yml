@@ -135,7 +135,7 @@ services:
   # pgAdmin (profile "pgadmin"), desktop mode = no pgAdmin login; the ELO database is registered with a passfile so it
   # opens already connected. servers.json and the passfile are generated from .env at start.
   pgadmin:
-    image: docker.io/dpage/pgadmin4:9.9
+    image: docker.io/dpage/pgadmin4:9.20
     container_name: ${ELO_INSTANCE:-elo}-pgadmin
     restart: unless-stopped
     profiles: [pgadmin]
@@ -200,6 +200,27 @@ services:
     ports: ["127.0.0.1:${PORT_MSSQL:-1433}:1433"]
     volumes:
       - data-mssql:/var/opt/mssql
+
+  # Explorers (profile "explorer"): Swagger UI for the whole IX API and a search page with examples over ELO's index.
+  # Test tools bound to this computer only: the search page shows everything indexed, whatever the ELO permissions.
+  explorer:
+    image: swaggerapi/swagger-ui:v5.36.0
+    container_name: ${ELO_INSTANCE:-elo}-explorer
+    restart: unless-stopped
+    profiles: [explorer]
+    ports: ["127.0.0.1:${PORT_EXPLORER:-5100}:8080"]
+    environment:
+      REPO: ${REPO:-repository}
+      ELO_USER: ${AUTH_ADMIN_USERNAME:-Administrator}
+      ELO_PASSWORD: ${AUTH_ADMIN_PASSWORD}
+      SWAGGER_JSON_URL: /${REPO:-repository}/rest/openapi.json
+      DOC_EXPANSION: none
+      FILTER: "true"
+    entrypoint: ["/bin/sh", "-c", "export IX_AUTH=$$(printf '%s:%s' \"$$ELO_USER\" \"$$ELO_PASSWORD\" | base64 | tr -d '\\n'); exec /docker-entrypoint.sh nginx -g 'daemon off;'"]
+    volumes:
+      - ./explorer/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./explorer/search.html:/opt/explorer/search.html:ro
+      - certificates-search:/certs:ro
 
 volumes:
   data-docxtractor:

@@ -1,0 +1,47 @@
+# Explorer: Swagger UI for the ELO IX API (/) and a search page over ELO's index (/search/). Local test tool only.
+# Other host names are refused (a foreign web page must not reach it through DNS rebinding).
+server { listen 8080 default_server; server_name _; return 444; }
+server {
+  listen 8080;
+  server_name localhost 127.0.0.1;
+  server_tokens off;
+  client_max_body_size 8m;
+  absolute_redirect off;
+  # Docker's DNS, asked per request: the explorer also starts while the IX or iSearch are still down.
+  resolver 127.0.0.11 valid=10s;
+
+  location / { root /usr/share/nginx/html; index index.html; }
+  location = /search { return 302 /search/; }
+  location /search/ { alias /opt/explorer/; index search.html; }
+
+  # The API description is read with the administrator of the installation; every API call needs "Authorize".
+  location = /${REPO}/rest/openapi.json {
+    set $ix http://server:9090;
+    proxy_pass $ix;
+    proxy_set_header Authorization "Basic ${IX_AUTH}";
+    proxy_read_timeout 120s;
+  }
+  location /${REPO}/rest/ {
+    set $ix http://server:9090;
+    proxy_pass $ix;
+    proxy_read_timeout 300s;
+  }
+
+  # Search only, with iSearch's client certificate. It shows everything indexed, whatever the ELO permissions.
+  location = /es/search {
+    limit_except POST { deny all; }
+    set $es https://search:9200;
+    proxy_pass $es/repository/_search;
+    proxy_ssl_certificate /certs/client-certificate;
+    proxy_ssl_certificate_key /certs/key;
+    proxy_ssl_verify off;
+  }
+  location = /es/fields {
+    limit_except GET { deny all; }
+    set $es https://search:9200;
+    proxy_pass $es/repository/_mapping;
+    proxy_ssl_certificate /certs/client-certificate;
+    proxy_ssl_certificate_key /certs/key;
+    proxy_ssl_verify off;
+  }
+}

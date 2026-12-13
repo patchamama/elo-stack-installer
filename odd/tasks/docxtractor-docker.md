@@ -25,9 +25,9 @@ Publishing (new private repo `elo-textreader`, push to `patchamama/docxtractor-l
 - T5 S7 arm64 converter and Tools tab — inline — done (native ELO 23 verified; on/off clicked in the UI)
 - T6 S12 installer wiring, SQL Server inside the Lab option, 0.5.0 — inline — done (verified on elotest)
 - T7 S8 model loader in the lab — inline — pending
-- T8 S9 newer pgAdmin — inline — pending
-- T9 S10 search UI with examples — inline — pending
-- T10 S11 Swagger for the IX API — inline — pending
+- T8 S9 pgAdmin 9.20 — inline — done (login page 200 on elotest)
+- T9 S10 search page with examples (explorer service) — inline — done (verified in browser)
+- T10 S11 Swagger UI for the IX API (explorer service) — inline — done (spec loads, authorized call 200)
 - T11 S13 lab status panel — inline — pending
 - T12 publish after confirmation (elo-textreader repo, push lab) — inline — pending
 
@@ -35,3 +35,4 @@ Publishing (new private repo `elo-textreader`, push to `patchamama/docxtractor-l
 - L1 original request: see S1-S7 (quoted verbatim), plus: "Entonces, sobre la pregunta: - ¿Reconstruir con Java de tu arquitectura? Se puede, y en search ya lo hace solo. En las demás imágenes no lo haría [...], me gustaría que se genere una carpeta nueva..."
 - L2 2026-12-13 new requests: S8-S13, plus "continua con lo pendiente".
 - L3 arm64 native mode still emulates tr2 and two ELO helpers: the "without Rosetta" option means native images, not disabling Rosetta.
+- L4 elo23-search and elotest-search were restarting from VM out-of-memory with two stacks up; not a build bug. elotest extras stopped.

@@ -149,9 +149,9 @@ async function shOn(t, script, timeoutSec = 120) {
 async function deployRemote() {
   if (mode !== 'ssh') return { ok: true, skipped: true };
   await sh(`mkdir -p ${REMOTE_DIR} && chown ${shq(target.user)} ${REMOTE_DIR}`, 60);
-  const files = ['docker-compose.yml', 'elo.sh', 'elo-license.lic', 'uploaded-license.pk']
+  const files = ['docker-compose.yml', 'elo.sh', 'elo-license.lic', 'uploaded-license.pk', 'explorer']
     .map(f => path.join(ELO_DIR, f)).filter(f => fs.existsSync(f));
-  const r = await run('scp', ['-i', target.key, '-P', String(target.port || 22), '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=accept-new',
+  const r = await run('scp', ['-r', '-i', target.key, '-P', String(target.port || 22), '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=accept-new',
     ...files, `${target.user}@${target.host}:${REMOTE_DIR}/`], { timeoutMs: 120000 });
   if (r.code !== 0) throw new Error('scp failed: ' + r.err.trim());
   return { ok: true, files: files.map(f => path.basename(f)) };
