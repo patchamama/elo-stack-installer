@@ -82,6 +82,7 @@ node tools/inventory-md.js inventory.json elo-docker-list.md --readme README.md
 - **Explorador de búsqueda:** archiva 16 documentos de ejemplo (facturas XML y texto, contratos, pedido, correo, CSV, acta) o tus propios archivos en la carpeta `ELO Explorer samples`, y muestra cuáles faltan. Nuevo diseño y más consultas de ejemplo.
 - **CloudBeaver** abre sin iniciar sesión (solo este equipo).
 - Las **pruebas de acceso** que fallan se repiten una vez al minuto.
+- **Apple Silicon:** las imágenes de ELO 21 (Debian) también se convierten a arm64.
 
 ### Novedades en 0.6.1
 

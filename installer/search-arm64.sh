@@ -8,19 +8,25 @@ SRC=$1 TAG=$2
 docker image inspect "$SRC" >/dev/null 2>&1 || docker pull -q --platform linux/amd64 "$SRC" >/dev/null
 ES=$(docker run --rm --platform linux/amd64 --entrypoint sh "$SRC" -c 'ls -d /opt/elo/prog/elasticsearch-* | head -1' | sed 's/.*elasticsearch-//' | tr -d '\r')
 [ -n "$ES" ] || { echo "ERROR: no Elasticsearch found in $SRC"; exit 1; }
+# ELO 21 images are Debian based, without ELO's amd64 tools.
+DEBIAN=$(docker run --rm --platform linux/amd64 --entrypoint sh "$SRC" -c '[ ! -f /etc/debian_version ] || { . /etc/os-release; echo "$VERSION_ID"; }' | tr -d '\r')
+BASE=cgr.dev/chainguard/wolfi-base PACKAGES='apk add --no-cache bash coreutils curl gettext openssl unzip procps libstdc++ zlib libzstd1 libgcc fontconfig ttf-dejavu'
+[ -z "$DEBIAN" ] || { BASE=debian:$DEBIAN-slim; PACKAGES='sed -i /-security/d /etc/apt/sources.list && apt-get update >/dev/null && apt-get install -y --no-install-recommends curl gettext-base openssl unzip procps fontconfig libfreetype6 >/dev/null && rm -rf /var/lib/apt/lists/*'; }
 inspect() { docker image inspect -f "$1" "$SRC"; }
 DIR=$(mktemp -d "${TMPDIR:-/tmp}/elo-search-XXXXXX"); trap 'rm -rf "$DIR"' EXIT
 {
   cat <<DOCKERFILE
 FROM --platform=linux/amd64 $SRC AS elo
 FROM --platform=linux/arm64 docker.elastic.co/elasticsearch/elasticsearch:$ES AS es
-FROM --platform=linux/arm64 cgr.dev/chainguard/wolfi-base
-RUN apk add --no-cache bash coreutils curl gettext openssl unzip procps libstdc++ zlib libzstd1 libgcc fontconfig ttf-dejavu
+FROM --platform=linux/arm64 $BASE
+RUN $PACKAGES
 COPY --from=elo --chown=1001:0 /opt /opt
 # Every Java of ELO's image is amd64 (ELO 23: openjdk/jre, ELO 25: openjdk/jdk and jre): replace them with the arm64 JDK
 # of Elasticsearch, and add its arm64 native libraries.
 COPY --from=es /usr/share/elasticsearch/jdk/ /opt/java-arm64/
-RUN for d in /opt/openjdk/jdk /opt/openjdk/jre; do if [ -e \$d/bin/java ]; then rm -rf \$d; ln -s /opt/java-arm64 \$d; fi; done
+RUN for d in /opt/openjdk /opt/openjdk/jdk /opt/openjdk/jre; do if [ -e \$d/bin/java ]; then rm -rf \$d; ln -s /opt/java-arm64 \$d; fi; done
+DOCKERFILE
+  [ -n "$DEBIAN" ] || cat <<DOCKERFILE
 COPY --from=es /usr/share/elasticsearch/lib/platform/linux-aarch64 /opt/elo/prog/elasticsearch-$ES/lib/platform/linux-aarch64
 COPY --from=es /usr/share/elasticsearch/modules/x-pack-ml/platform/linux-aarch64 /opt/elo/prog/elasticsearch-$ES/modules/x-pack-ml/platform/linux-aarch64
 # ELO's own tools are not in the public Wolfi repository. process_config is a shell script; gonfig and elo-cloud-tools are

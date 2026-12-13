@@ -43,7 +43,7 @@ test('a cached version says whether it can run natively on arm64', () => {
   const all = tag => Object.fromEntries(['server', 'ix-setup', 'ix-import', 'as', 'flows', 'flows-worker'].map(s => [s, tag]));
   const r = arm64Versions([{ tag: 'v23-6.6', services: all('v23-6.6') }, { tag: 'v25-1.0', services: { server: 'v25-1.0', as: 'v25-1.1' } }, { tag: 'v21-4.4', services: all('v21-4.4') }],
     new Set(Object.entries(all('v23-6.6')).map(([s, t]) => `${s}:${t}`).concat('server:v25-1.0')));
-  assert.deepStrictEqual(r.map(v => [v.tag, v.state, v.missing]), [['v23-6.6', 'ready', []], ['v25-1.0', 'convertible', ['as']], ['v21-4.4', 'unsupported', []]]);
+  assert.deepStrictEqual(r.map(v => [v.tag, v.state, v.missing]), [['v23-6.6', 'ready', []], ['v25-1.0', 'convertible', ['as']], ['v21-4.4', 'convertible', ['server', 'ix-setup', 'ix-import', 'as', 'flows', 'flows-worker']]]);
 });
 
 test('the ports of the optional tools move with the server port', () => {

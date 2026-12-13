@@ -11,11 +11,12 @@ Branch feat/search-samples-and-tools · delivery: ask before push · tests: `cd 
 - S7 "Es posible en el backup que se suba a algun sitio en internet cloud de forma gratuita los contenedos/imagenes/recursos de docker para hacer copia de seguridad o restaurar alguna?" (question: answer only)
 
 ## Tasks
-- T1 S1 retry after one minute — inline — pending
-- T2 S2 CloudBeaver without sign-in — inline — pending
-- T3 S3,S4,S5 search page: sample upload and new look — inline — pending
-- T4 S6 v21 (Debian) arm64 conversion — inline — pending
+- T1 S1 retry after one minute — inline — done (unit test; not seen failing live)
+- T2 S2 CloudBeaver without sign-in — inline — done (verified on elo23a: no login, both connections)
+- T3 S3,S4,S5 search page: sample upload and new look — inline — done (16 samples filed and detected on elo23a)
+- T4 S6 v21 (Debian) arm64 conversion — inline — done (7 images built and saved; not run as a stack)
 - T5 S7 answer — inline — pending
 
 ## Log
 - L1 (2026-12-13) "hazlo, y has la conversión de v21, por otro lado, mejora en la parte de test [...]" (quoted in S1-S7). "hazlo" approved stopping the failed elo23 containers: done, data kept.
+- L2 (2026-12-13) XML content is not indexed by ELO (only names): text copies of the XML invoices were added. Debian 11 security repository is gone: removed from apt sources in both converters.

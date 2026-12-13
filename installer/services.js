@@ -67,11 +67,9 @@ function javaClientApp(folders, major) {
 }
 
 // Cached versions and their native arm64 state. available: "service:tag" already converted (in Docker or as a tar).
-// ELO 21 images are built differently and cannot be converted.
 const ARM_SERVICES = ['server', 'ix-setup', 'ix-import', 'as', 'flows', 'flows-worker'];
 function arm64Versions(versions, available) {
   return versions.map(({ tag, services }) => {
-    if (Number(/^v(\d+)-/.exec(tag)?.[1]) < 23) return { tag, services, state: 'unsupported', missing: [] };
     const missing = ARM_SERVICES.filter(s => services[s] && !available.has(`${s}:${services[s]}`));
     return { tag, services, state: missing.length ? 'convertible' : 'ready', missing };
   });

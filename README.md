@@ -111,6 +111,7 @@ licenses (`Missing Webclient Server License`). Memory in use ~10.8 GB.
 - **Search explorer:** files 16 sample documents (XML and text invoices, contracts, order, e-mail, CSV, minutes) or your own files into the folder `ELO Explorer samples`, and shows which are missing. New look and more example queries.
 - **CloudBeaver** opens without signing in (this computer only).
 - **Access tests** that fail are tried once more after one minute.
+- **Apple Silicon:** ELO 21 images (Debian) can be converted to arm64 too.
 
 ### New in 0.6.1
 

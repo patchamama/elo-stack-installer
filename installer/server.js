@@ -974,7 +974,7 @@ app.get('/api/arm64/versions', wrap(async () => (process.arch !== 'arm64' ? { ok
 app.post('/api/arm64/version', wrap(async req => {
   if (process.arch !== 'arm64') throw new Error('arm64 computers only');
   const v = (await cachedArm64()).find(e => e.tag === req.body?.tag);
-  if (!v || v.state === 'unsupported') throw new Error('this version cannot be converted');
+  if (!v) throw new Error('this version is not in the cache');
   const env = Object.entries(v.services).map(([s, t]) => `ELO_TAG_${s.toUpperCase().replace(/-/g, '_')}=${x.shq(t)}`).join(' ');
   // A name without installation: only the versions given here are used, no stack is touched.
   return x.startJob('arm64', `set -e; export ELO_DIR=${x.shq(x.eloDir())} ELO_INSTANCE=armconvert ELO_TAG=${x.shq(v.tag)} ${env}; ${cacheEnv()}E=$(mktemp /tmp/elo-XXXXXX); tr -d '\\r' < "$ELO_DIR/elo.sh" > $E
