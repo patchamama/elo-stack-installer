@@ -106,6 +106,16 @@ operational ~2 min after start; `.pk` license downloaded by `ix-setup`; Index Se
 administrator login OK (EULA on first login). The Web Client is blocked when the license has no Web Client server/user
 licenses (`Missing Webclient Server License`). Memory in use ~10.8 GB.
 
+### New in 0.4.0
+
+- **Backup and restore (step 10):** a cold copy of all data volumes (repository, database, search index) and the configuration of an instance, restorable over any installed instance (`./elo.sh backup <folder>` / `restore <folder>`). Restoring overwrites the target; its name and ports are kept.
+- **Default passwords are `elo`** (test systems only: the ports are reachable from your network).
+- **Services:** corrected links, a *Test access* button, and *Run again* for `ix-setup` / `ix-import` (`./elo.sh rerun <service>`).
+- **Apple Silicon:** iSearch runs from a local native arm64 copy (`elo-local/search-arm64`), built from ELO's image and the official Elasticsearch release; the original images and the image cache are never modified.
+- **DocXtractor Lab** as an optional service (`./elo.sh enable docxtractor`). Its Windows/VM functions are not available in a container.
+- **The installer in Docker:** `docker compose -f installer/compose.yml up -d --build`, then http://localhost:3200. It gets the Docker socket, so it is published on this computer only. The terminals and the folder dialog are not available there.
+- ELO 25 EULA acceptance, suggestion of previously used licenses (kept in the browser, unencrypted) and a *Free up Docker space* button when the disk is full.
+
 ## The web installer (`installer/`)
 
 Node backend (`server.js`, `exec.js`, `provision.js`, …) + a single-page frontend (`public/index.html`), in English, German

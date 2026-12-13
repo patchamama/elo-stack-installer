@@ -77,6 +77,16 @@ node tools/inventory-md.js inventory.json elo-docker-list.md --readme README.md
 | Web Client | bloqueado si la licencia no incluye licencias de servidor/usuario del Web Client (`Missing Webclient Server License`) |
 | Memoria en uso | ~10,8 GB (search 4,8 GB, tr2 2,2 GB, server 1,5 GB, as 1 GB, flows ~1,3 GB) |
 
+### Novedades en 0.4.0
+
+- **Backup y restauración (paso 10):** copia en frío de todos los volúmenes de datos (repositorio, base de datos, índice de búsqueda) y de la configuración de una instancia, restaurable sobre cualquier instancia instalada (`./elo.sh backup <carpeta>` / `restore <carpeta>`). Restaurar sobreescribe el destino; conserva su nombre y puertos.
+- **Las contraseñas por defecto son `elo`** (solo para pruebas: los puertos son accesibles desde tu red).
+- **Servicios:** enlaces corregidos, botón *Probar accesos* y *Ejecutar de nuevo* para `ix-setup` / `ix-import` (`./elo.sh rerun <servicio>`).
+- **Apple Silicon:** iSearch corre desde una copia local nativa arm64 (`elo-local/search-arm64`), construida a partir de la imagen de ELO y del Elasticsearch oficial; las imágenes originales y la caché nunca se modifican.
+- **DocXtractor Lab** como servicio opcional (`./elo.sh enable docxtractor`). Sus funciones de Windows/VM no están disponibles en un contenedor.
+- **El instalador en Docker:** `docker compose -f installer/compose.yml up -d --build` y luego http://localhost:3200. Recibe el socket de Docker, por eso solo se publica en este equipo. Ahí no hay terminales ni diálogo de carpetas.
+- Aceptación del EULA en ELO 25, sugerencia de licencias ya usadas (guardadas en el navegador, sin cifrar) y botón *Liberar espacio de Docker* cuando el disco está lleno.
+
 ## Instalador web (`installer/`)
 
 ```

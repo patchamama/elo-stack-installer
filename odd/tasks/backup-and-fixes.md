@@ -26,11 +26,12 @@ Branch feat/backup-and-fixes · delivery: ff-merge into main + tag v0.4.0, no pu
 - T4 S1 backup/restore (elo.sh, API, step 10) — inline — done (done)
 - T5 S7 DocXtractor Lab service — inline — done (done)
 - T6 S8 installer Docker image — inline — done (done)
-- T7 live verification on a throw-away instance `elotest`, version 0.4.0, docs — inline — pending
-- T8 S9 free Docker disk space from System requirements — inline — pending
-- T9 S10 remember uploaded licenses per ELO major version — inline — pending
-- T10 S11 EULA acceptance on ELO 25 — inline — in progress
+- T7 live verification on a throw-away instance `elotest`, version 0.4.0, docs — inline — done
+- T8 S9 free Docker disk space from System requirements — inline — done
+- T9 S10 remember uploaded licenses per ELO major version — inline — done
+- T10 S11 EULA acceptance on ELO 25 — inline — done
 
 ## Log
 - L1 (2026-12-13): user request quoted in Specs; "puedes continuar con todo lo pendiente".
 - 2026-12-13 user added S9, S10, S11. Questions answered: rebuilding Java of other images is possible but only search needs it; original images and the cache are never modified (arm64 copy is elo-local/*).
+- 2026-12-13 verified live: elotest (ELO 23) install with "elo" passwords, backup → change → restore; ELO 25 elotest search green natively, EULA accepted and Web Client opens; installer container checks and links on elo23; 32 tests pass. Not verified: restore across different ELO versions; the installer container doing a full install; registry login inside it.
