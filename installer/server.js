@@ -9,7 +9,7 @@ const net = require('net');
 const x = require('./exec');
 const { inventory, fetchCliSecret } = require('../tools/registry-inventory');
 const { acceptEula, webClientCheck } = require('./eula');
-const { serviceUrls, testUrls, parseArm64, usersAndGroups, serviceVersions, toolCredentials, javaClientApp, arm64Versions, toolPorts, retryOnce } = require('./services');
+const { serviceUrls, testUrls, parseArm64, usersAndGroups, serviceVersions, toolCredentials, javaClientApp, arm64Versions, toolPorts, retryOnce, TOOLS, toolScript } = require('./services');
 
 const WANTED_PORT = Number(process.env.ELO_INSTALLER_PORT) || 3200;
 let PORT = WANTED_PORT;
@@ -949,6 +949,24 @@ app.post('/api/arm64', wrap(async req => {
   return x.startJob('arm64', `set -e; export ELO_DIR=${x.shq(x.eloDir())} ELO_INSTANCE=${curInstance()}; ${cacheEnv()}E=$(mktemp /tmp/elo-XXXXXX); tr -d '\\r' < "$ELO_DIR/elo.sh" > $E
 echo "__STEP__ ${action === 'off' ? 'Back to the original images' : 'Converting the images to arm64'}"
 ${run}
+echo "__STEP__ Done"`);
+}));
+
+// ── Tools that run on their own in Docker ────────────────────────────────────
+const inContainer = () => fs.existsSync('/.dockerenv');
+app.get('/api/tool', wrap(async () => {
+  await x.detect();
+  const running = new Set(String(await x.sh(`docker ps --format '{{.Label "com.docker.compose.project"}}'`, 60).catch(() => '')).split(/\s+/));
+  // The containerized installer cannot offer to run itself again.
+  return { ok: true, tools: Object.entries(TOOLS).filter(([name]) => !(name === 'installer' && inContainer())).map(([name, t]) => ({ name, port: t.port, elo: !!t.elo, eula: !!t.eula, running: running.has(t.project) })) };
+}));
+app.post('/api/tool', (req, res, next) => (inContainer() ? next() : terminals.localOnly(req, res, next)), wrap(async req => {
+  const { name, action } = req.body || {};
+  const script = toolScript(name, action, req.body, VERSION);
+  await x.detect();
+  return x.startJob(`tool-${name}`, `set -e; export ELO_DIR=${x.shq(x.eloDir())}
+echo "__STEP__ ${action === 'up' ? 'Building and starting' : 'Stopping'} ${name}"
+${script}
 echo "__STEP__ Done"`);
 }));
 

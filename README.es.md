@@ -77,6 +77,12 @@ node tools/inventory-md.js inventory.json elo-docker-list.md --readme README.md
 | Web Client | bloqueado si la licencia no incluye licencias de servidor/usuario del Web Client (`Missing Webclient Server License`) |
 | Memoria en uso | ~10,8 GB (search 4,8 GB, tr2 2,2 GB, server 1,5 GB, as 1 GB, flows ~1,3 GB) |
 
+### Novedades en 0.9.0
+
+- **Pestaña Herramientas:** ejecutar el instalador, el explorador de búsqueda, DocXtractor Lab o ELO Textreader por separado en Docker (`tools/*.yml`), sin un stack de ELO.
+- **Explorador de base de datos** (`/search/db.html`): conexiones PostgreSQL y SQL Server de la instalación más las propias, tablas en forma de grilla, SQL (solo lectura salvo que permitas cambios) y búsqueda en nombres de tabla, nombres de campo y valores, con comodines y distinción de mayúsculas opcional.
+- **Explorador de búsqueda:** paneles de ejemplos plegados por defecto, cada resultado muestra su máscara.
+
 ### Novedades en 0.8.0
 
 - **Explorador de búsqueda:** vista previa con palabras resaltadas (PDF, imágenes, HTML, XML, JSON, código, texto), ruta en el repositorio, abrir en Web Client o Java Client, búsqueda por tipo de archivo, historial, y otras instalaciones ELO como fuentes (URL de IX, usuario, contraseña; URL de Elasticsearch opcional).

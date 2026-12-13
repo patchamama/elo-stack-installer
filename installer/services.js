@@ -106,4 +106,29 @@ function serviceVersions({ containers, probe = [], installer }) {
   return Object.fromEntries(Object.entries(all).filter(([, v]) => v));
 }
 
-module.exports = { serviceUrls, testUrls, parseArm64, usersAndGroups, serviceVersions, toolCredentials, javaClientApp, arm64Versions, toolPorts, retryOnce };
+// Tools that run on their own in Docker, without an ELO stack. Ports can be changed; data stays in volumes on "stop".
+const TOOLS = {
+  installer: { file: 'installer/compose.yml', project: 'elo-installer', port: 3201, portVar: 'ELO_INSTALLER_PORT' },
+  explorer: { file: 'tools/explorer.yml', project: 'elo-tool-explorer', port: 5410, portVar: 'TOOL_PORT', elo: true },
+  docxtractor: { file: 'tools/docxtractor.yml', project: 'elo-tool-docxtractor', port: 5420, portVar: 'TOOL_PORT', elo: true, eula: true },
+  textreader: { file: 'tools/textreader.yml', project: 'elo-tool-textreader', port: 5430, portVar: 'TOOL_PORT' },
+};
+// The bash script of one action; $ELO_DIR is the project folder.
+function toolScript(name, action, input = {}, version = '') {
+  const tool = Object.prototype.hasOwnProperty.call(TOOLS, name) ? TOOLS[name] : null;
+  if (!tool) throw new Error('unknown tool');
+  if (!['up', 'down'].includes(action)) throw new Error('unknown action');
+  if (action === 'up' && tool.eula && !input.acceptEula) throw new Error('accept the Microsoft SQL Server EULA first');
+  const quote = v => `'${String(v).replace(/'/g, `'\\''`)}'`;
+  const port = Number.isInteger(Number(input.port)) && Number(input.port) > 0 && Number(input.port) < 65536 ? Number(input.port) : tool.port;
+  const env = { [tool.portVar]: port };
+  if (name === 'installer') env.ELO_INSTALLER_VERSION = version;
+  if (tool.elo && input.url) env.ELO_IX_URL = String(input.url).replace(/^(https?:\/\/)(localhost|127\.0\.0\.1)(?=[:/]|$)/i, '$1host.docker.internal');
+  if (tool.elo && input.user) env.ELO_USER = input.user;
+  if (tool.elo && input.password) env.ELO_PASSWORD = input.password;
+  if (tool.eula && input.acceptEula) env.MSSQL_ACCEPT_EULA = 'Y';
+  const vars = Object.entries(env).map(([k, v]) => `${k}=${quote(v)}`).join(' ');
+  return `export ${vars}\ndocker compose -f "$ELO_DIR/${tool.file}" ${action === 'up' ? 'up -d --build' : 'down'}`;
+}
+
+module.exports = { TOOLS, toolScript, serviceUrls, testUrls, parseArm64, usersAndGroups, serviceVersions, toolCredentials, javaClientApp, arm64Versions, toolPorts, retryOnce };

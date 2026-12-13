@@ -1,6 +1,6 @@
 {
   "name": "elo-stack-installer",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "license": "GPL-3.0-or-later",
   "description": "Web wizard that installs ELO (Docker first; also Hyper-V, VirtualBox, WSL) and gives the machines their ELO links.",

@@ -1144,7 +1144,8 @@ async function backupRestore(n) {
 
 // ── Tools: arm64 images ──────────────────────────────────────────────────────
 async function renderTools() {
-  $('tools-page').innerHTML = `<div class="row"><h2>${t('tl.title')}</h2>${refreshBtn('renderTools()')}</div><p class="lead">${t('tl.lead')}</p><div id="tl-arm" class="card">${ld('status')}</div><div id="tl-job"></div>`;
+  $('tools-page').innerHTML = `<div class="row"><h2>${t('tl.title')}</h2>${refreshBtn('renderTools()')}</div><p class="lead">${t('tl.lead')}</p><div id="tl-arm" class="card">${ld('status')}</div><div id="tl-job"></div><div id="tl-tools"></div><div id="tl-tool-job"></div>`;
+  renderStandalone();
   const r = await api('/arm64'), el = $('tl-arm'); if (!el) return;
   if (!r.ok) { el.innerHTML = `<span class="tbad">${esc(r.error)}</span>`; return; }
   if (!r.supported) { el.innerHTML = `<span class="muted">${t('tl.onlyArm')}</span>`; return; }
@@ -1159,6 +1160,23 @@ async function armRun(action) {
   if (action !== 'convert' && !confirm(t('tl.confirm'))) return;
   await runJob('/arm64', { action, folder: $('tl-folder')?.value }, $('tl-job'), () => { CACHE.status = null; renderToolsCard(); });
 }
+// Tools that run on their own in Docker, without an ELO installation.
+async function renderStandalone() {
+  const r = await api('/tool'), el = $('tl-tools'); if (!el) return;
+  if (!r.ok) { el.innerHTML = `<div class="card tbad">${esc(r.error)}</div>`; return; }
+  el.innerHTML = `<h3>${t('tl.alone')}</h3><p class="muted">${t('tl.aloneNote')}</p>` + r.tools.map(x => `<div class="card" data-tool="${x.name}">
+    <div class="row"><b>${t('tl.tool.' + x.name)}</b><span class="pill">${t(x.running ? 'tl.running' : 'tl.stopped')}</span>${x.running ? `<a href="http://localhost:${x.port}" target="_blank">http://localhost:${x.port}</a>` : ''}</div>
+    <div class="row" style="margin-top:8px"><label>${t('tl.port')} <input data-f="port" type="number" value="${x.port}" style="width:90px"></label>
+    ${x.elo ? `<input data-f="url" placeholder="ELO IX URL: http://localhost:9090/repository/ix" style="flex:1;min-width:260px"><input data-f="user" placeholder="${t('tl.user')}"><input data-f="password" type="password" placeholder="${t('tl.password')}">` : ''}</div>
+    ${x.eula ? `<label class="muted"><input type="checkbox" data-f="acceptEula"> ${t('tl.eula')}</label>` : ''}
+    <div class="row" style="margin-top:8px"><button class="btn primary small" onclick="toolRun('${x.name}','up')">${t('tl.start')}</button>${x.running ? `<button class="btn small" onclick="toolRun('${x.name}','down')">${t('tl.stop')}</button>` : ''}</div></div>`).join('');
+}
+async function toolRun(name, action) {
+  const body = { name, action };
+  document.querySelectorAll(`[data-tool="${name}"] [data-f]`).forEach(f => { body[f.dataset.f] = f.type === 'checkbox' ? f.checked : f.value; });
+  await runJob('/tool', body, $('tl-tool-job'), () => renderStandalone());
+}
+
 // After a job: only the card is read again, so the job log stays on screen.
 async function renderToolsCard() { const log = $('tl-job').innerHTML; await renderTools(); $('tl-job').innerHTML = log; }
 

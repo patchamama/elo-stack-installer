@@ -136,6 +136,65 @@ table.invoices th { background: #ee7203; color: #fff; }
 ` },
     { name: 'logo-contelo.svg', content: `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="120" viewBox="0 0 320 120"><rect width="320" height="120" rx="24" fill="#ee7203"/><circle cx="62" cy="60" r="30" fill="#fff"/><text x="110" y="74" font-family="sans-serif" font-size="40" font-weight="700" fill="#fff">Contelo</text></svg>` });
 
+  // Office documents are ZIP archives of XML parts. Written uncompressed here, which Office and ELO read as usual.
+  const CRC = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const zip = parts => {
+    const utf = new TextEncoder(), out = [], central = [];
+    const u16 = v => [v & 255, (v >> 8) & 255], u32 = v => [...u16(v & 0xffff), ...u16(v >>> 16)];
+    for (const [path, xml] of Object.entries(parts)) {
+      const name = utf.encode(path), data = utf.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>${xml}`);
+      const crc = (data.reduce((c, b) => CRC[(c ^ b) & 255] ^ (c >>> 8), 0xffffffff) ^ 0xffffffff) >>> 0;
+      const common = [20, 0, 0, 0, 0, 0, 0, 0, 33, 0, ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(name.length), 0, 0];
+      central.push(0x50, 0x4b, 1, 2, 20, 0, ...common, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ...u32(out.length), ...name);
+      out.push(0x50, 0x4b, 3, 4, ...common, ...name, ...data);
+    }
+    const count = Object.keys(parts).length;
+    return new Uint8Array([...out, ...central, 0x50, 0x4b, 5, 6, 0, 0, 0, 0, ...u16(count), ...u16(count), ...u32(central.length), ...u32(out.length), 0, 0]);
+  };
+  const xml = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const PKG = 'http://schemas.openxmlformats.org/', OFFICE = 'application/vnd.openxmlformats-officedocument.';
+  const types = overrides => `<Types xmlns="${PKG}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${Object.entries(overrides).map(([part, type]) => `<Override PartName="/${part}" ContentType="${OFFICE}${type}+xml"/>`).join('')}</Types>`;
+  const rels = list => `<Relationships xmlns="${PKG}package/2006/relationships">${list.map(([type, target], i) => `<Relationship Id="rId${i + 1}" Type="${PKG}officeDocument/2006/relationships/${type}" Target="${target}"/>`).join('')}</Relationships>`;
+
+  const docx = paragraphs => zip({
+    '[Content_Types].xml': types({ 'word/document.xml': 'wordprocessingml.document.main' }),
+    '_rels/.rels': rels([['officeDocument', 'word/document.xml']]),
+    'word/document.xml': `<w:document xmlns:w="${PKG}wordprocessingml/2006/main"><w:body>${paragraphs.map(p => `<w:p><w:r><w:t xml:space="preserve">${xml(p)}</w:t></w:r></w:p>`).join('')}</w:body></w:document>`,
+  });
+  const xlsx = rows => zip({
+    '[Content_Types].xml': types({ 'xl/workbook.xml': 'spreadsheetml.sheet.main', 'xl/worksheets/sheet1.xml': 'spreadsheetml.worksheet' }),
+    '_rels/.rels': rels([['officeDocument', 'xl/workbook.xml']]),
+    'xl/workbook.xml': `<workbook xmlns="${PKG}spreadsheetml/2006/main" xmlns:r="${PKG}officeDocument/2006/relationships"><sheets><sheet name="Budget" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+    'xl/_rels/workbook.xml.rels': rels([['worksheet', 'worksheets/sheet1.xml']]),
+    'xl/worksheets/sheet1.xml': `<worksheet xmlns="${PKG}spreadsheetml/2006/main"><sheetData>${rows.map(row => `<row>${row.map(v => (typeof v === 'number' ? `<c><v>${v}</v></c>` : `<c t="inlineStr"><is><t>${xml(v)}</t></is></c>`)).join('')}</row>`).join('')}</sheetData></worksheet>`,
+  });
+  // A presentation also needs a slide master, a layout and a theme to be opened.
+  const pptx = slides => {
+    const NS = `xmlns:a="${PKG}drawingml/2006/main" xmlns:r="${PKG}officeDocument/2006/relationships" xmlns:p="${PKG}presentationml/2006/main"`;
+    const tree = shapes => `<p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>${shapes}</p:spTree></p:cSld>`;
+    const box = (lines) => `<p:sp><p:nvSpPr><p:cNvPr id="2" name="Text"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="600000" y="600000"/><a:ext cx="7900000" cy="4800000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/>${lines.map((l, i) => `<a:p><a:r><a:rPr lang="en-US" sz="${i ? 2000 : 3600}"/><a:t>${xml(l)}</a:t></a:r></a:p>`).join('')}</p:txBody></p:sp>`;
+    const color = (name, value) => `<a:${name}><a:srgbClr val="${value}"/></a:${name}>`;
+    const fill = '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>', font = '<a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/>';
+    const theme = `<a:theme xmlns:a="${PKG}drawingml/2006/main" name="Plain"><a:themeElements><a:clrScheme name="Plain">${color('dk1', '000000')}${color('lt1', 'FFFFFF')}${color('dk2', '1F2430')}${color('lt2', 'F3F4F8')}${['EE7203', '3566E0', '1F9D6B', 'D9467A', '6A4FD8', 'B7791F'].map((c, i) => color(`accent${i + 1}`, c)).join('')}${color('hlink', '3566E0')}${color('folHlink', '6A4FD8')}</a:clrScheme><a:fontScheme name="Plain"><a:majorFont>${font}</a:majorFont><a:minorFont>${font}</a:minorFont></a:fontScheme><a:fmtScheme name="Plain"><a:fillStyleLst>${fill.repeat(3)}</a:fillStyleLst><a:lnStyleLst>${`<a:ln>${fill}</a:ln>`.repeat(3)}</a:lnStyleLst><a:effectStyleLst>${'<a:effectStyle><a:effectLst/></a:effectStyle>'.repeat(3)}</a:effectStyleLst><a:bgFillStyleLst>${fill.repeat(3)}</a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>`;
+    const n = slides.map((_, i) => i + 1);
+    return zip({
+      '[Content_Types].xml': types({ 'ppt/presentation.xml': 'presentationml.presentation.main', 'ppt/slideMasters/slideMaster1.xml': 'presentationml.slideMaster', 'ppt/slideLayouts/slideLayout1.xml': 'presentationml.slideLayout', 'ppt/theme/theme1.xml': 'theme', ...Object.fromEntries(n.map(i => [`ppt/slides/slide${i}.xml`, 'presentationml.slide'])) }),
+      '_rels/.rels': rels([['officeDocument', 'ppt/presentation.xml']]),
+      'ppt/presentation.xml': `<p:presentation ${NS}><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>${n.map(i => `<p:sldId id="${255 + i}" r:id="rId${i + 1}"/>`).join('')}</p:sldIdLst><p:sldSz cx="9144000" cy="6858000"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>`,
+      'ppt/_rels/presentation.xml.rels': rels([['slideMaster', 'slideMasters/slideMaster1.xml'], ...n.map(i => ['slide', `slides/slide${i}.xml`]), ['theme', 'theme/theme1.xml']]),
+      'ppt/slideMasters/slideMaster1.xml': `<p:sldMaster ${NS}>${tree('')}<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/><p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst></p:sldMaster>`,
+      'ppt/slideMasters/_rels/slideMaster1.xml.rels': rels([['slideLayout', '../slideLayouts/slideLayout1.xml'], ['theme', '../theme/theme1.xml']]),
+      'ppt/slideLayouts/slideLayout1.xml': `<p:sldLayout ${NS} type="blank">${tree('')}</p:sldLayout>`,
+      'ppt/slideLayouts/_rels/slideLayout1.xml.rels': rels([['slideMaster', '../slideMasters/slideMaster1.xml']]),
+      'ppt/theme/theme1.xml': theme,
+      ...Object.fromEntries(slides.flatMap((lines, i) => [[`ppt/slides/slide${i + 1}.xml`, `<p:sld ${NS}>${tree(box(lines))}</p:sld>`], [`ppt/slides/_rels/slide${i + 1}.xml.rels`, rels([['slideLayout', '../slideLayouts/slideLayout1.xml']])]])),
+    });
+  };
+  SAMPLES.push(
+    { name: 'minutes-workshop.docx', content: docx(['Workshop minutes - digital invoice processing', 'Participants: Anna Keller, Jonas Braun', 'Decision: Computerblitz invoices are approved above 1000 EUR by two persons.', 'Next workshop: 2026-12-18.']) },
+    { name: 'budget-2027.xlsx', content: xlsx([['Position', 'Quantity', 'Price EUR'], ['Monitor 27 inch', 4, 219], ['Tastatur mechanisch', 4, 79.5], ['Archive licence', 1, 2400]]) },
+    { name: 'project-kickoff.pptx', content: pptx([['Project Kickoff: ELO archive', 'Contelo Demo GmbH', 'Goals: invoice capture and contract management'], ['Milestones', 'January: pilot with Holzkontor Weber', 'March: go-live']]) });
+
   SAMPLES.push(...SAMPLES.filter(s => /^(invoice|credit-note).*\.xml$/.test(s.name)).map(s => ({ name: s.name.replace(/xml$/, 'txt'), content: readable(s.content) })));
 
   async function call(fetcher, method, body) {

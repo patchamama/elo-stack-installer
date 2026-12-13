@@ -21,9 +21,9 @@
   button:disabled { opacity: .5; cursor: default; transform: none; }
   button.primary { background: var(--orange); border-color: var(--orange); color: #fff; }
   button.green { background: #1f9d6b; border-color: #1f9d6b; color: #fff; } button.blue { background: #3566e0; border-color: #3566e0; color: #fff; }
-  .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; margin-top: 14px; }
+  .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; margin-top: 14px; align-items: start; }
   .group { border-radius: 18px; padding: 14px; background: color-mix(in srgb, var(--hue) 11%, transparent); border: 1px solid color-mix(in srgb, var(--hue) 30%, transparent); }
-  .group b { display: block; margin-bottom: 8px; color: var(--hue); }
+  .group summary { cursor: pointer; font-weight: 700; color: var(--hue); } .group summary span { font-weight: 400; opacity: .7; }
   .group button { display: block; width: 100%; text-align: left; margin-top: 7px; border-radius: 12px; border-color: transparent; background: var(--card); }
   .group button code { display: block; font-size: 12px; font-weight: 400; color: var(--muted); overflow-wrap: anywhere; }
   details summary { cursor: pointer; font-weight: 600; }
@@ -34,27 +34,35 @@
   mark { background: #ffd88a; color: #222; border-radius: 3px; }
   select { font: inherit; border-radius: 999px; padding: 7px 14px; border: 0; }
   header button { background: rgba(255,255,255,.2); color: #fff; border-color: rgba(255,255,255,.4); }
-  .hit { display: flex; gap: 16px; } .hit .body { flex: 1; min-width: 0; }
-  .icon { width: 54px; text-align: center; flex: none; } .icon span { font-size: 30px; display: block; } .icon small { font-weight: 700; color: var(--muted); text-transform: uppercase; }
-  .icon img { width: 54px; height: 54px; object-fit: contain; border-radius: 12px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
-  .path { font-size: 13px; color: var(--muted); margin: 2px 0 6px; overflow-wrap: anywhere; }
-  .hit .row button, .hit .row a.btn { padding: 4px 13px; font-size: 13px; }
+  .hit { display: flex; flex-direction: column; gap: 12px; padding: 16px 20px; }
+  .head { display: flex; gap: 14px; align-items: center; } .title { flex: 1; min-width: 0; } .title h3 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+  .icon { width: 48px; height: 48px; flex: none; display: grid; place-items: center; border-radius: 14px; background: var(--bg); } .icon span { font-size: 26px; }
+  .icon img { width: 48px; height: 48px; object-fit: contain; border-radius: 14px; background: #fff; cursor: pointer; }
+  .ext { text-transform: uppercase; font-size: 12px; font-weight: 800; color: var(--orange); border: 1px solid var(--orange); border-radius: 8px; padding: 1px 8px; }
+  .path { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  .meta { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; } .meta code { font-size: 11px; color: var(--muted); margin-left: auto; }
+  dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; padding: 10px 14px; background: var(--bg); border-radius: 12px; font-size: 13.5px; }
+  dl.facts dt { color: var(--muted); } dl.facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 12px; }
+  .actions button, .actions a.btn { padding: 4px 14px; font-size: 13px; }
   a.btn { border: 1px solid var(--line); border-radius: 999px; color: inherit; text-decoration: none; font-weight: 600; }
+  #history { margin-top: 6px; } #history summary { cursor: pointer; font-weight: 700; color: var(--muted); margin-bottom: 8px; }
   dialog { border: 0; border-radius: 22px; padding: 22px; background: var(--card); color: var(--text); width: min(980px, 92vw); max-height: 88vh; box-shadow: 0 24px 70px rgba(0,0,0,.4); }
   dialog::backdrop { background: rgba(10,12,18,.55); backdrop-filter: blur(3px); }
   #view iframe { width: 100%; height: 62vh; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
   #view img { max-width: 100%; max-height: 62vh; display: block; margin: auto; }
   #view pre { background: var(--bg); border-radius: 14px; padding: 14px; max-height: 60vh; overflow: auto; font-size: 13px; }
-  .tagname { color: #3566e0; }
+  #view i { font-style: normal; } .t-com { color: #8a93a8; } .t-str { color: #1f9d6b; } .t-num { color: #d9731a; }
+  .t-key { color: #a44fd8; font-weight: 700; } .t-attr { color: #3566e0; } .t-tag { color: #d9467a; }
   dialog form.add { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; } dialog form.add input { min-width: 0; border-radius: 12px; }
 </style>
 </head>
 <body>
-<header><h1>ELO search explorer</h1><label>Source <select id="source"></select></label><button id="settings">&#9881; Sources</button><a href="/">IX API (Swagger) &rarr;</a></header>
+<header><h1>ELO search explorer</h1><label>Source <select id="source"></select></label><button id="settings">&#9881; Sources</button><a href="db.html">Databases</a><a id="swagger" href="/">IX API (Swagger) &rarr;</a></header>
 <main>
   <div class="card">
     <h2>1 &middot; Test documents</h2>
-    <p class="muted" style="margin:0 0 12px">Filed into the folder <b>ELO Explorer samples</b> of this repository: invoices (XML plus a text copy), contracts, an order, a delivery note, an e-mail, a CSV and minutes. ELO needs a few minutes to index their content.</p>
+    <p class="muted" style="margin:0 0 12px">Filed into the folder <b>ELO Explorer samples</b> of this repository: invoices (XML plus a text copy), contracts, an order, a delivery note, an e-mail, a CSV, minutes, PDF, code, web and Office files. ELO needs a few minutes to index their content.</p>
     <div id="sample-state" class="muted">Checking the repository&hellip;</div>
     <div class="row" style="margin-top:12px">
       <button class="green" id="add-samples" disabled>Add the missing sample files</button>
@@ -65,7 +73,7 @@
     <h2>2 &middot; Search</h2>
     <form id="form" class="row"><input id="q" placeholder="Words, &quot;a phrase&quot;, or FIELD:value (query string syntax)" autofocus><button class="primary">Search</button></form>
     <p class="muted">Searches ELO's iSearch index: names, document content (OCR / full text) and form fields. Test tool: it ignores ELO permissions.</p>
-    <div id="history" class="row" style="margin-top:6px"></div>
+    <details id="history" hidden><summary></summary><div class="row"></div></details>
     <div id="examples" class="groups"></div>
   </div>
   <details class="card"><summary>Elasticsearch request (editable)</summary><textarea id="body" spellcheck="false"></textarea><div class="row"><button class="blue" id="run">Run this request</button><button id="fields">List index fields</button></div></details>
@@ -101,7 +109,7 @@ const EXAMPLES = [
 const $ = (id) => document.getElementById(id);
 const { esc, terms, mark, kind, icon } = View;
 let current = 'local', sourceList = [], lastQuery = '';
-const source = () => sourceList.find((s) => s.id === current) || { id: 'local', es: true };
+const source = () => sourceList.find((s) => s.id === current) || { id: 'local', es: true, proxy: true };
 // Every call about documents names the source it is for.
 const at = (url) => `${url}${url.includes('?') ? '&' : '?'}source=${encodeURIComponent(current)}`;
 const fetcher = (url, options) => fetch(at(url), options);
@@ -121,7 +129,7 @@ const request = (query) => ({
 });
 
 async function es(body) {
-  if (current !== 'local') return api(at('/api/search'), source().es ? body : { q: lastQuery });
+  if (!source().proxy) return api(at('/api/search'), source().es ? body : { q: lastQuery });
   const res = await fetch('/es/search', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error?.root_cause?.[0]?.reason || `iSearch answered ${res.status}`);
@@ -137,12 +145,13 @@ async function describe(i) {
   const card = document.querySelector(`.hit[data-i="${i}"]`);
   if (!card || shown[i] !== item) return;
   card.querySelector('.path').textContent = item.doc.error ? item.doc.error : `\u{1F4C2} ${item.doc.path || '(repository root)'}`;
+  if (!item.doc.error) card.querySelector('.mask').textContent = `Mask: ${item.doc.mask || '(none)'}`;
   item.ext = item.doc.ext || item.ext;
-  card.querySelector('.icon').innerHTML = `${kind(item.ext) === 'image' ? `<img alt="" data-do="preview" src="${esc(at(`/api/file?guid=${encodeURIComponent(item.guid)}`))}">` : ''}<span>${icon(item.ext)}</span><small>${esc(item.ext)}</small>`;
+  card.querySelector('.icon').innerHTML = kind(item.ext) === 'image' ? `<img alt="" data-do="preview" src="${esc(at(`/api/file?guid=${encodeURIComponent(item.guid)}`))}">` : `<span>${icon(item.ext)}</span>`;
+  card.querySelector('.ext').textContent = item.ext;
   if (!item.doc.ext) card.querySelectorAll('[data-do="preview"], [data-do="get"]').forEach((b) => b.remove());
 }
 
-const tags = (xml) => xml.replace(/(&lt;\/?[\w:.-]+)/g, '<span class="tagname">$1</span>');
 // A rendered page of the repository: words marked in its text, shown without scripts or anything loaded from outside.
 function rendered(html, words) {
   const page = new DOMParser().parseFromString(html, 'text/html');
@@ -166,9 +175,10 @@ async function preview(item) {
     if (type === 'other') { view.innerHTML = `<p>This type cannot be shown in the browser. <a href="${esc(url)}&download=1">Download it</a> or open it with an ELO client.</p>`; return; }
     const res = await fetch(url);
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `answer ${res.status}`);
+    if (type === 'office') { view.innerHTML = `<p class="muted">Text of the document (without its layout).</p><pre>${mark(await View.officeText(await res.arrayBuffer()), words)}</pre>`; return; }
     let text = await res.text();
     if (item.ext === 'json') { try { text = JSON.stringify(JSON.parse(text), null, 2); } catch {} }
-    const code = item.ext === 'xml' || type === 'html' ? tags(mark(text, words)) : mark(text, words);
+    const code = View.code(text, item.ext, words);
     if (type !== 'html') { view.innerHTML = `<pre>${code}</pre>`; return; }
     view.innerHTML = `<div class="row" style="margin-bottom:8px"><button id="as-page">Page</button><button id="as-code">Source</button></div><div id="view-html"></div>`;
     const page = () => { const frame = document.createElement('iframe'); frame.setAttribute('sandbox', ''); frame.srcdoc = rendered(text, words); $('view-html').replaceChildren(frame); };
@@ -209,7 +219,10 @@ function remember(query) {
 }
 function drawHistory() {
   const all = past();
-  $('history').innerHTML = all.length ? `<b>History</b> ${all.map((q, i) => `<button data-q="${i}">${esc(q)}</button>`).join('')}<button data-clear class="bad">Clear</button>` : '';
+  // Only the content changes: whether the panel is open stays as the user left it.
+  $('history').hidden = !all.length;
+  $('history').querySelector('summary').textContent = `History (${all.length})`;
+  $('history').querySelector('div').innerHTML = `${all.map((q, i) => `<button data-q="${i}">${esc(q)}</button>`).join('')}<button data-clear class="bad">Clear</button>`;
 }
 $('history').onclick = (event) => {
   const button = event.target.closest('button');
@@ -219,13 +232,13 @@ $('history').onclick = (event) => {
 
 // The sources that can be searched.
 async function loadSources() {
-  try { sourceList = (await api('/api/sources')).sources; } catch { sourceList = [{ id: 'local', name: 'This installation', es: true }]; }
-  if (!sourceList.some((s) => s.id === current)) current = 'local';
+  try { const r = await api('/api/sources'); sourceList = r.sources; if (r.standalone) $('swagger').hidden = true; } catch { sourceList = [{ id: 'local', name: 'This installation', es: true, proxy: true }]; }
+  if (!sourceList.some((s) => s.id === current)) current = sourceList[0]?.id || 'local';
   $('source').innerHTML = sourceList.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
   $('source').value = current;
   $('source-list').innerHTML = sourceList.map((s) => `<div class="row" style="margin:6px 0"><b>${esc(s.name)}</b><span class="muted">${esc(s.url)} ${s.es ? '\u00b7 Elasticsearch' : ''}</span>${s.id === 'local' ? '' : `<button data-remove="${esc(s.id)}">Remove</button>`}</div>`).join('');
 }
-$('source').onchange = () => { current = $('source').value; $('out').innerHTML = ''; checkSamples(); };
+$('source').onchange = () => { current = $('source').value; $('fields').hidden = !source().proxy; $('out').innerHTML = ''; checkSamples(); };
 $('settings').onclick = () => $('sources').showModal();
 $('sources-close').onclick = () => $('sources').close();
 $('community').onclick = () => { const f = $('source-add'); f.name.value = 'ELO Community'; f.url.value = 'https://community.elo.com/community/ix'; f.user.focus(); };
@@ -253,22 +266,33 @@ async function run(body) {
       const found = await es({ size: 100, stored_fields: ['*'], query: { bool: { filter: [{ terms: { sord_guid: guids } }] } } });
       for (const h of found.hits.hits) if (first(h, 'title_none') || first(h, 'title_en')) entries.set(first(h, 'sord_guid'), h.fields);
     }
-    $('out').innerHTML = `<p class="muted">${data.hits.total.value} hits in ${data.took} ms</p>` + hits.map((hit, i) => {
+    // Content and entry are indexed apart: one card per document, with the matches of both.
+    const docs = new Map();
+    for (const hit of hits) {
       const guid = first(hit, 'sord_guid') || hit._id;
-      const fields = { ...entries.get(guid), ...hit.fields };
+      const doc = docs.get(guid) || { guid, fields: { ...entries.get(guid) }, highlight: {} };
+      Object.assign(doc.fields, hit.fields); Object.assign(doc.highlight, hit.highlight);
+      docs.set(guid, doc);
+    }
+    const words = terms(lastQuery);
+    $('out').innerHTML = `<p class="muted">${docs.size} documents in ${data.took} ms</p>` + [...docs.values()].map(({ guid, fields, highlight }, i) => {
       const get = (name) => fields[name]?.[0];
-      const lines = Object.keys(fields).filter((k) => k.startsWith('LINE_') && !k.startsWith('LINE_ELO') && !k.includes('.')).map((k) => `<span class="tag">${esc(k.slice(5))}: ${esc(fields[k].join(', '))}</span>`);
-      const marks = Object.entries(hit.highlight ?? {}).slice(0, 3).map(([k, v]) => `<div><span class="muted">${esc(k)}</span> ${v.map(marked).join(' \u2026 ')}</div>`);
+      const lines = Object.keys(fields).filter((k) => k.startsWith('LINE_') && !k.startsWith('LINE_ELO') && !k.includes('.')).map((k) => `<dt>${esc(k.slice(5))}</dt><dd>${esc(fields[k].join(', '))}</dd>`);
+      // The name is already the title of the card: its highlights would only repeat it.
+      const found = Object.entries(highlight).filter(([k]) => !/title/.test(k)).slice(0, 2);
+      const marks = found.map(([k, v]) => `<dt>${esc(k.replace(/_(none|de|en)$/, ''))}</dt><dd>${v.slice(0, 2).map(marked).join(' … ')}</dd>`).join('');
       const name = get('title_none') || get('title_en') || '(content)';
       const ext = get('elo_ext') || /\.(\w+)$/.exec(name)?.[1] || '';
-      shown[i] = { guid, name, ext, marks: marks.join('') };
-      return `<div class="card hit" data-i="${i}"><div class="icon"><span>${icon(ext)}</span><small>${esc(ext)}</small></div><div class="body"><h3>${esc(name)}</h3>
-        <div class="path">&hellip;</div>
-        <div><span class="tag">${esc(get('sord_maskName') || get('elo_es_doctype') || '')}</span><span class="tag">id ${esc(get('elo_id') ?? '?')}</span> <span class="muted">${esc(guid)}</span></div>
-        <div>${lines.join(' ')}</div>${marks.join('')}
-        <div class="row" style="margin-top:8px"><button class="primary" data-do="preview">Preview</button><button class="blue" data-do="web">Web Client</button><button class="green" data-do="java">Java Client</button><a class="btn" data-do="get" href="${esc(at(`/api/file?download=1&guid=${encodeURIComponent(guid)}`))}">Download</a></div></div></div>`;
+      shown[i] = { guid, name, ext, marks: marks ? `<dl class="facts">${marks}</dl>` : '' };
+      return `<article class="card hit" data-i="${i}">
+        <div class="head"><div class="icon"><span>${icon(ext)}</span></div>
+          <div class="title"><h3>${mark(name, words)}</h3><div class="path">&hellip;</div></div>
+          <span class="ext">${esc(ext)}</span></div>
+        <div class="meta"><span class="tag mask">Mask: ${esc(get('sord_maskName') || '…')}</span><span class="tag">id ${esc(get('elo_id') ?? '?')}</span><code>${esc(guid)}</code></div>
+        ${lines.length || marks ? `<dl class="facts">${lines.join('')}${marks}</dl>` : ''}
+        <div class="actions"><button class="primary" data-do="preview">Preview</button><button class="blue" data-do="web">Web Client</button><button class="green" data-do="java">Java Client</button><a class="btn" data-do="get" href="${esc(at(`/api/file?download=1&guid=${encodeURIComponent(guid)}`))}">Download</a></div></article>`;
     }).join('');
-    hits.forEach((_, i) => describe(i));
+    docs.size && [...docs.keys()].forEach((_, i) => describe(i));
   } catch (error) {
     $('out').innerHTML = `<div class="card">${esc(error.message)}</div>`;
   }
@@ -290,9 +314,9 @@ $('fields').onclick = async () => {
   $('out').innerHTML = `<div class="card"><pre>${esc(names.join('\n'))}</pre></div>`;
 };
 for (const [hue, title, list] of EXAMPLES) {
-  const group = document.createElement('div');
+  const group = document.createElement('details');   // folded until opened
   group.className = 'group'; group.style.setProperty('--hue', hue);
-  group.innerHTML = `<b>${esc(title)}</b>`;
+  group.innerHTML = `<summary>${esc(title)} <span>(${list.length})</span></summary>`;
   for (const [label, query] of list) {
     const button = document.createElement('button');
     button.innerHTML = `${esc(label)}<code>${esc(query)}</code>`; button.onclick = () => { search(query); $('out').scrollIntoView({ behavior: 'smooth' }); };

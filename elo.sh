@@ -424,6 +424,7 @@ case "$cmd" in
            fi
            grep -q "^COMPOSE_PROFILES=\(.*,\)\{0,1\}$p\(,.*\)\{0,1\}$" "$ENVF" || set_profile add "$p"
            [ "$p" != docxtractor ] || docker compose --profile "$p" build "$p"
+           [ "$p" != explorer ] || docker compose --profile "$p" build explorer-api
            docker compose --profile "$p" up -d --no-deps $(docker compose --profile "$p" config --services | grep -x -E "$p|$p-worker|$p-api" || true) ;;
   disable) make_env >/dev/null; p=$1
            set_profile remove "$p"

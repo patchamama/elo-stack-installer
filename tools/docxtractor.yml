@@ -1,0 +1,35 @@
+# DocXtractor Lab on its own (simulated DocXtractor + a real SQL Server), against any ELO.
+# Starting SQL Server means accepting the Microsoft EULA (MSSQL_ACCEPT_EULA=Y; Developer edition, not for production). amd64 only.
+name: elo-tool-docxtractor
+services:
+  app:
+    build: ${DOCXTRACTOR_SOURCE:-https://github.com/patchamama/docxtractor-lab.git#e8bc158c67185ee3320ea303b38d452654ee7112}
+    image: elo-local/docxtractor-lab:e8bc158
+    restart: unless-stopped
+    init: true
+    ports: ["127.0.0.1:${TOOL_PORT:-5420}:8080"]
+    environment:
+      LAB_PORT: ${TOOL_PORT:-5420}
+      ELO_IX_URL: ${ELO_IX_URL:-}
+      ELO_USER: ${ELO_USER:-}
+      ELO_PASSWORD: ${ELO_PASSWORD:-}
+      DB_SERVER: mssql
+      DB_USER: sa
+      DB_PASSWORD: ${MSSQL_SA_PASSWORD:-Elo-DocX-2026}
+      LAB_SERVICES: "SQL Server=tcp://mssql:1433"
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes: [data:/app/runtime]
+  mssql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: ${MSSQL_ACCEPT_EULA:-N}
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-Elo-DocX-2026}
+      MSSQL_MEMORY_LIMIT_MB: 2048
+    volumes: [mssql:/var/opt/mssql]
+volumes:
+  data:
+  mssql:

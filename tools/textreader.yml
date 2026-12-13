@@ -1,0 +1,21 @@
+# ELO Textreader on its own plus its test bench. The bench is built from a local copy of the elo-textreader project
+# (TEXTREADER_SOURCE); the Textreader image comes from the ELO registry or the local images. amd64 only.
+name: elo-tool-textreader
+services:
+  app:
+    build: ${TEXTREADER_SOURCE:-../../elo-textreader}
+    image: elo-local/elo-textreader
+    restart: unless-stopped
+    ports: ["127.0.0.1:${TOOL_PORT:-5430}:5300"]
+    environment:
+      TR_URL: http://tr2:8100
+      TR_USER: ${TR_USER:-admin}
+      TR_PASSWORD: ${TR_PASSWORD:-elo}
+  tr2:
+    image: ${TR_IMAGE:-registry.elo.com/eck-services/tr2:v23-6.6}
+    platform: linux/amd64
+    restart: unless-stopped
+    shm_size: 5g
+    environment:
+      AUTH_TOMCAT_USERNAME: ${TR_USER:-admin}
+      AUTH_TOMCAT_PASSWORD: ${TR_PASSWORD:-elo}

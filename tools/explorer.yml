@@ -1,0 +1,17 @@
+# The ELO search and database explorer on its own, against any ELO: docker compose -f tools/explorer.yml up -d --build
+name: elo-tool-explorer
+services:
+  app:
+    build: ../explorer
+    image: elo-local/explorer-api:0.9.0
+    restart: unless-stopped
+    ports: ["127.0.0.1:${TOOL_PORT:-5410}:8081"]
+    environment:
+      STANDALONE: "1"
+      ELO_IX_URL: ${ELO_IX_URL:-http://host.docker.internal:9090/repository/ix}
+      ELO_USER: ${ELO_USER:-Administrator}
+      ELO_PASSWORD: ${ELO_PASSWORD:-elo}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes: [data:/data]
+volumes:
+  data:

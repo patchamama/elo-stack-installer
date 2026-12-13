@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ELO database explorer</title>
+<style>
+  :root { --orange: #ee7203; --bg: #f3f4f8; --card: #fff; --text: #1f2430; --muted: #69718a; --line: #e4e6ef; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #14161c; --card: #1d2029; --text: #eceef4; --muted: #9aa1b8; --line: #2e3342; } }
+  body { margin: 0; font: 15px/1.55 ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  header { background: linear-gradient(115deg, #3566e0, #6a4fd8 55%, #d9467a); color: #fff; padding: 18px 28px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 22px; } header a { color: #fff; font-weight: 600; margin-left: auto; }
+  main { display: grid; grid-template-columns: 270px 1fr; gap: 16px; padding: 18px; align-items: start; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin-bottom: 14px; min-width: 0; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  input, select, textarea, button { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 7px 14px; }
+  textarea { width: 100%; box-sizing: border-box; min-height: 130px; border-radius: 12px; font-family: ui-monospace, monospace; }
+  header select, header button { color: var(--text); border: 0; }
+  button { cursor: pointer; font-weight: 600; } button.primary { background: var(--orange); border-color: var(--orange); color: #fff; }
+  button.on { background: #3566e0; border-color: #3566e0; color: #fff; }
+  .muted { color: var(--muted); font-size: 13px; } .bad { color: #d0342c; }
+  #tables { max-height: 68vh; overflow: auto; margin-top: 8px; }
+  #tables label { display: flex; gap: 6px; align-items: center; overflow-wrap: anywhere; }
+  #tables a { cursor: pointer; flex: 1; } #tables a:hover, #tables a.on { color: var(--orange); font-weight: 700; }
+  .grid { overflow: auto; max-height: 66vh; border: 1px solid var(--line); border-radius: 12px; margin-top: 10px; }
+  table { border-collapse: collapse; font-size: 13px; width: 100%; }
+  th, td { border-bottom: 1px solid var(--line); padding: 5px 10px; text-align: left; vertical-align: top; max-width: 420px; overflow-wrap: anywhere; white-space: pre-wrap; }
+  th { position: sticky; top: 0; background: var(--card); white-space: nowrap; }
+  td.null { color: var(--muted); font-style: italic; }
+  mark { background: #ffd88a; color: #222; border-radius: 3px; }
+  a.link { color: #3566e0; cursor: pointer; font-weight: 600; }
+  dialog { border: 0; border-radius: 20px; padding: 20px; background: var(--card); color: var(--text); width: min(640px, 92vw); }
+  dialog::backdrop { background: rgba(10,12,18,.55); }
+  form.add { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } form.add input, form.add select { border-radius: 10px; min-width: 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ELO database explorer</h1>
+  <label>Connection <select id="conn"></select></label>
+  <label>Database <select id="database"></select></label>
+  <button id="manage">&#9881; Connections</button>
+  <a href="./">Document search &rarr;</a>
+</header>
+<main>
+  <aside class="card">
+    <input id="filter" placeholder="Filter tables" style="width:100%;box-sizing:border-box">
+    <div class="muted" id="count"></div>
+    <div id="tables"></div>
+    <p class="muted">Tick tables to limit the full search to them.</p>
+  </aside>
+  <section style="min-width:0">
+    <div class="row" style="margin-bottom:12px">
+      <button data-tab="data" class="on">Table data</button><button data-tab="sql">SQL</button><button data-tab="search">Search everything</button>
+    </div>
+    <div class="card" id="tab-data"><div class="muted">Choose a table on the left.</div></div>
+    <div class="card" id="tab-sql" hidden>
+      <textarea id="sql" spellcheck="false" placeholder="SELECT ..."></textarea>
+      <div class="row" style="margin-top:8px"><button class="primary" id="run">Run (Ctrl+Enter)</button>
+        <label><input type="checkbox" id="write"> Allow changes</label><span class="muted">Without it the query runs read-only.</span></div>
+      <div id="sql-out"></div>
+    </div>
+    <div class="card" id="tab-search" hidden>
+      <form id="search" class="row">
+        <input id="term" placeholder="Term, value or wildcard (Comp*, inv?ice)" style="flex:1;min-width:220px" required>
+        <button class="primary">Search</button>
+      </form>
+      <div class="row muted" style="margin-top:8px">Look in:
+        <label><input type="checkbox" data-in="tables" checked> table names</label>
+        <label><input type="checkbox" data-in="columns" checked> column names</label>
+        <label><input type="checkbox" data-in="values" checked> values</label>
+        <label><input type="checkbox" id="case"> case sensitive</label>
+        <label><input type="checkbox" id="all-db"> every database of this connection</label>
+      </div>
+      <p class="muted">Without * or ? the term may be anywhere in the value; with them the pattern describes the whole value. Values of every table are scanned: a large database takes a while.</p>
+      <div id="search-out"></div>
+    </div>
+  </section>
+</main>
+<dialog id="dialog">
+  <div class="row"><h2 style="margin:0;flex:1">Database connections</h2><button id="close">Close</button></div>
+  <p class="muted">The databases of this installation are already here. Added passwords are saved unencrypted in this explorer's Docker volume.</p>
+  <div id="list"></div>
+  <form class="add" id="add">
+    <input name="name" placeholder="Name" required><select name="type"><option value="postgres">PostgreSQL</option><option value="mssql">SQL Server</option></select>
+    <input name="host" placeholder="Host" required><input name="port" type="number" placeholder="Port (default)">
+    <input name="user" placeholder="User" required><input name="password" type="password" placeholder="Password">
+    <input name="database" placeholder="Database (optional)"><button class="primary">Connect and save</button>
+  </form>
+  <p id="add-msg" class="bad"></p>
+</dialog>
+<script src="view.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const { esc, mark } = View;
+let connections = [], tables = [], open = null;
+const api = async (path, params = {}, body, method) => {
+  const url = `/api/db/${path}?${new URLSearchParams(params)}`;
+  const res = await fetch(url, body || method ? { method: method || 'POST', headers: { 'content-type': 'application/json', 'x-explorer': '1' }, body: body && JSON.stringify(body) } : {});
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `answer ${res.status}`);
+  return data;
+};
+const where = () => ({ conn: $('conn').value, database: $('database').value });
+const fail = (el, error) => { el.innerHTML = `<p class="bad">${esc(error.message)}</p>`; };
+const grid = (columns, rows, words = []) => `<div class="grid"><table><tr>${columns.map((c) => `<th>${esc(c)}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((v) => (v === null ? '<td class="null">NULL</td>' : `<td>${mark(v, words)}</td>`)).join('')}</tr>`).join('')}</table></div>`;
+
+async function loadConnections(select) {
+  connections = (await api('connections')).connections;
+  $('conn').innerHTML = connections.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+  if (select) $('conn').value = select;
+  $('list').innerHTML = connections.map((c) => `<div class="row" style="margin:6px 0"><b>${esc(c.name)}</b><span class="muted">${esc(c.type)} ${esc(c.user)}@${esc(c.host)}:${c.port}</span>${/^d/.test(c.id) ? `<button data-remove="${esc(c.id)}">Remove</button>` : ''}</div>`).join('');
+  await loadDatabases();
+}
+async function loadDatabases() {
+  $('database').innerHTML = ''; tables = []; open = null; drawTables();
+  if (!$('conn').value) { $('count').textContent = 'No connection yet: add one.'; return; }
+  $('count').textContent = 'Connecting…';
+  try {
+    const { databases } = await api('databases', { conn: $('conn').value });
+    $('database').innerHTML = databases.map((d) => `<option>${esc(d)}</option>`).join('');
+    const wanted = ['repository', 'DocXtractor_DB'].find((d) => databases.includes(d));
+    if (wanted) $('database').value = wanted;
+    await loadTables();
+  } catch (error) { fail($('count'), error); }
+}
+async function loadTables() {
+  open = null; $('tab-data').innerHTML = '<div class="muted">Choose a table on the left.</div>';
+  $('count').textContent = 'Reading tables…';
+  try { tables = (await api('tables', where())).tables; drawTables(); } catch (error) { tables = []; drawTables(); fail($('count'), error); }
+}
+const fullName = (t) => `${t.schema}.${t.table}`;
+function drawTables() {
+  const filter = $('filter').value.toLowerCase();
+  const ticked = new Set(picked());
+  $('tables').innerHTML = tables.map((t, i) => [t, i]).filter(([t]) => fullName(t).toLowerCase().includes(filter))
+    .map(([t, i]) => `<label><input type="checkbox" data-pick="${esc(fullName(t))}" ${ticked.has(fullName(t)) ? 'checked' : ''}><a data-i="${i}" class="${open && fullName(open.table) === fullName(t) ? 'on' : ''}" title="${esc(t.columns.map((c) => `${c.name} ${c.type}`).join('\n'))}">${esc(fullName(t))}</a></label>`).join('');
+  $('count').textContent = `${tables.length} tables and views`;
+}
+const picked = () => [...document.querySelectorAll('[data-pick]:checked')].map((b) => b.dataset.pick);
+
+function show(tab) {
+  document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+  ['data', 'sql', 'search'].forEach((t) => { $(`tab-${t}`).hidden = t !== tab; });
+}
+// Rows of one table, optionally only those whose column matches the term.
+async function openTable(table, filter = {}, offset = 0) {
+  open = { table, filter, offset };
+  show('data'); drawTables();
+  $('tab-data').innerHTML = '<div class="muted">Loading…</div>';
+  try {
+    const r = await api('rows', { ...where(), schema: table.schema, table: table.table, offset, ...(filter.column ? { column: filter.column, term: filter.term, ...(filter.caseSensitive ? { caseSensitive: 1 } : {}) } : {}) });
+    $('tab-data').innerHTML = `<div class="row"><b>${esc(fullName(table))}</b><span class="muted">rows ${r.rows.length ? offset + 1 : 0}-${offset + r.rows.length}${filter.column ? ` where ${esc(filter.column)} matches ${esc(filter.term)}` : ''}</span>
+      <span style="flex:1"></span><button data-page="-100" ${offset ? '' : 'disabled'}>&larr; Previous</button><button data-page="100" ${r.more ? '' : 'disabled'}>Next &rarr;</button></div>
+      ${grid(r.columns, r.rows, filter.term ? View.terms(filter.term) : [])}`;
+  } catch (error) { fail($('tab-data'), error); }
+}
+
+async function runSql() {
+  const write = $('write').checked;
+  if (write && !confirm(`Run with changes allowed on "${$('database').value}"? Changing an ELO database directly can break the repository.`)) return;
+  $('sql-out').innerHTML = '<p class="muted">Running…</p>';
+  try {
+    const r = await api('query', where(), { sql: $('sql').value, write });
+    $('sql-out').innerHTML = r.columns.length ? `<p class="muted">${r.rows.length} rows${r.truncated ? ' (only the first 500 are shown)' : ''}</p>${grid(r.columns, r.rows)}` : `<p>Done. ${r.affected ?? 0} rows affected.</p>`;
+  } catch (error) { fail($('sql-out'), error); }
+}
+
+let last = null;
+async function searchAll() {
+  const body = { term: $('term').value, caseSensitive: $('case').checked, in: [...document.querySelectorAll('[data-in]:checked')].map((b) => b.dataset.in), only: picked() };
+  const database = $('all-db').checked ? '*' : $('database').value;
+  $('search-out').innerHTML = `<p class="muted">Searching ${body.only.length ? `${body.only.length} ticked tables` : 'all tables'}…</p>`;
+  try {
+    const r = await api('search', { conn: $('conn').value, database }, body);
+    last = { ...r, body };
+    const words = View.terms(body.term);
+    const section = (title, list, row) => (body.in.includes(title[0]) ? `<h3>${title[1]} (${list.length})</h3>${list.length ? `<div class="grid"><table>${list.map(row).join('')}</table></div>` : '<p class="muted">Nothing.</p>'}` : '');
+    const link = (e, i, kind) => `<td>${esc(e.database)}</td><td><a class="link" data-hit="${kind}:${i}">${mark(`${e.schema}.${e.table}`, words)}</a></td>`;
+    $('search-out').innerHTML = `<p class="muted">${r.searched} tables searched${r.partial ? ' - stopped at the time limit, tick fewer tables' : ''}</p>`
+      + section(['tables', 'Table names'], r.tables, (e, i) => `<tr>${link(e, i, 'tables')}</tr>`)
+      + section(['columns', 'Column names'], r.columns, (e, i) => `<tr>${link(e, i, 'columns')}<td>${mark(e.column, words)}</td><td class="null">${esc(e.type)}</td></tr>`)
+      + section(['values', 'Values'], r.values, (e, i) => `<tr>${link(e, i, 'values')}<td>${esc(e.column)}</td><td>${e.count} rows</td></tr>`)
+      + (r.errors.length ? `<details><summary class="bad">${r.errors.length} tables could not be read</summary><pre>${esc(r.errors.join('\n'))}</pre></details>` : '');
+  } catch (error) { fail($('search-out'), error); }
+}
+
+$('conn').onchange = loadDatabases;
+$('database').onchange = loadTables;
+$('filter').oninput = drawTables;
+$('tables').onclick = (e) => { const a = e.target.closest('a[data-i]'); if (a) { e.preventDefault(); openTable(tables[a.dataset.i]); } };
+document.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => show(b.dataset.tab); });
+$('tab-data').onclick = (e) => { const step = e.target.dataset.page; if (step) openTable(open.table, open.filter, open.offset + Number(step)); };
+$('run').onclick = runSql;
+$('sql').onkeydown = (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) runSql(); };
+$('search').onsubmit = (e) => { e.preventDefault(); searchAll(); };
+$('search-out').onclick = async (e) => {
+  const hit = e.target.closest('[data-hit]')?.dataset.hit;
+  if (!hit) return;
+  const [kind, i] = hit.split(':'), found = last[kind][i];
+  if (found.database !== $('database').value) { $('database').value = found.database; await loadTables(); }
+  const table = tables.find((t) => t.schema === found.schema && t.table === found.table);
+  if (table) openTable(table, kind === 'values' ? { column: found.column, term: last.body.term, caseSensitive: last.body.caseSensitive } : {});
+};
+$('manage').onclick = () => $('dialog').showModal();
+$('close').onclick = () => $('dialog').close();
+$('list').onclick = async (e) => { const id = e.target.dataset.remove; if (!id) return; await api('connections', { id }, null, 'DELETE'); await loadConnections(); };
+$('add').onsubmit = async (e) => {
+  e.preventDefault();
+  $('add-msg').textContent = 'Connecting…';
+  try {
+    const { id } = await api('connections', {}, Object.fromEntries(new FormData(e.target)));
+    e.target.reset(); $('add-msg').textContent = ''; $('dialog').close();
+    await loadConnections(id);
+  } catch (error) { $('add-msg').textContent = error.message; }
+};
+loadConnections().catch((error) => fail($('count'), error));
+</script>
+</body>
+</html>
