@@ -24,11 +24,11 @@ Publishing (new private repo `elo-textreader`, push to `patchamama/docxtractor-l
 - T4 S4 standalone elo-textreader — inline — done locally (v0.1.0); GitHub repo pending confirmation
 - T5 S7 arm64 converter and Tools tab — inline — done (native ELO 23 verified; on/off clicked in the UI)
 - T6 S12 installer wiring, SQL Server inside the Lab option, 0.5.0 — inline — done (verified on elotest)
-- T7 S8 model loader in the lab — inline — pending
+- T7 S8 model loader in the lab, OCR by vision models — inline — done (Ollama list and OCR verified; OpenAI/Anthropic only with fake answers; lab 0.3.0)
 - T8 S9 pgAdmin 9.20 — inline — done (login page 200 on elotest)
 - T9 S10 search page with examples (explorer service) — inline — done (verified in browser)
 - T10 S11 Swagger UI for the IX API (explorer service) — inline — done (spec loads, authorized call 200)
-- T11 S13 lab status panel — inline — pending
+- T11 S13 lab status panel — inline — done (146 tests; browser)
 - T12 publish after confirmation (elo-textreader repo, push lab) — inline — pending
 
 ## Log

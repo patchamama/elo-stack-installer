@@ -163,9 +163,9 @@ services:
   # DocXtractor Lab (profile "docxtractor"): simulated DocXtractor that imports into this ELO. Built locally from the
   # pinned source; DOCXTRACTOR_SOURCE points the build somewhere else (for example a local clone).
   docxtractor:
-    image: elo-local/docxtractor-lab:8ec92dc
+    image: elo-local/docxtractor-lab:e8bc158
     build:
-      context: ${DOCXTRACTOR_SOURCE:-https://github.com/patchamama/docxtractor-lab.git#8ec92dc5ee8bebc813092b8d8ebc02e25528362b}
+      context: ${DOCXTRACTOR_SOURCE:-https://github.com/patchamama/docxtractor-lab.git#e8bc158c67185ee3320ea303b38d452654ee7112}
     container_name: ${ELO_INSTANCE:-elo}-docxtractor
     restart: unless-stopped
     profiles: [docxtractor]
@@ -180,7 +180,9 @@ services:
       DB_SERVER: mssql
       DB_USER: sa
       DB_PASSWORD: ${MSSQL_SA_PASSWORD:-Elo-DocX-2026}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
       LAB_SERVICES: "ELO-Textreader=http://tr2:8100,ELO Indexserver=http://server:9090/${REPO:-repository}/ix,SQL Server=tcp://mssql:1433"
+    extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:
       - data-docxtractor:/app/runtime
 
