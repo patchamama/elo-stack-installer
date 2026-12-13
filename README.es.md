@@ -77,6 +77,10 @@ node tools/inventory-md.js inventory.json elo-docker-list.md --readme README.md
 | Web Client | bloqueado si la licencia no incluye licencias de servidor/usuario del Web Client (`Missing Webclient Server License`) |
 | Memoria en uso | ~10,8 GB (search 4,8 GB, tr2 2,2 GB, server 1,5 GB, as 1 GB, flows ~1,3 GB) |
 
+### Novedades en 0.9.1
+
+- DocXtractor Lab 0.3.1: en Docker, la conversión directa con ABBYY ahora indica que necesita una máquina Windows con ELO, en vez de fallar por PowerShell.
+
 ### Novedades en 0.9.0
 
 - **Pestaña Herramientas:** ejecutar el instalador, el explorador de búsqueda, DocXtractor Lab o ELO Textreader por separado en Docker (`tools/*.yml`), sin un stack de ELO.

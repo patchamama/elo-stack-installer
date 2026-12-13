@@ -106,6 +106,10 @@ operational ~2 min after start; `.pk` license downloaded by `ix-setup`; Index Se
 administrator login OK (EULA on first login). The Web Client is blocked when the license has no Web Client server/user
 licenses (`Missing Webclient Server License`). Memory in use ~10.8 GB.
 
+### New in 0.9.1
+
+- DocXtractor Lab 0.3.1: in Docker, the direct ABBYY conversion now says it needs a Windows machine with ELO instead of failing on PowerShell.
+
 ### New in 0.9.0
 
 - **Tools tab:** run the installer, the search explorer, DocXtractor Lab or the ELO Textreader on their own in Docker (`tools/*.yml`), without an ELO stack.

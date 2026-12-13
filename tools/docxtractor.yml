@@ -3,8 +3,8 @@
 name: elo-tool-docxtractor
 services:
   app:
-    build: ${DOCXTRACTOR_SOURCE:-https://github.com/patchamama/docxtractor-lab.git#e8bc158c67185ee3320ea303b38d452654ee7112}
-    image: elo-local/docxtractor-lab:e8bc158
+    build: ${DOCXTRACTOR_SOURCE:-https://github.com/patchamama/docxtractor-lab.git#2d5e9a4786d3b864465194bd221ddbd8e49fef09}
+    image: elo-local/docxtractor-lab:2d5e9a4
     restart: unless-stopped
     init: true
     ports: ["127.0.0.1:${TOOL_PORT:-5420}:8080"]
