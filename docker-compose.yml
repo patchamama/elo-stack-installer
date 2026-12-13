@@ -77,7 +77,9 @@ services:
     environment: *auth
     ports: ["${PORT_AS:-9060}:9090"]
   search:
-    image: registry.elo.com/eck-services/search:${ELO_SEARCH_TAG}
+    # Apple Silicon: elo.sh builds a native arm64 copy (Elasticsearch does not start under amd64 emulation).
+    image: ${ELO_SEARCH_IMAGE:-registry.elo.com/eck-services/search:${ELO_SEARCH_TAG}}
+    platform: ${ELO_SEARCH_PLATFORM:-linux/amd64}
     container_name: ${ELO_INSTANCE:-elo}-search
     restart: unless-stopped
     ports: ["${PORT_SEARCH:-9200}:9200", "${PORT_SEARCH_T:-9204}:9204"]

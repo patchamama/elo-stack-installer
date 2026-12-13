@@ -208,6 +208,15 @@ resolve_tags() {
   done
 }
 
+# Apple Silicon: build (once per version) and use the native iSearch image, see installer/search-arm64.sh.
+native_search() {
+  [ "$(uname -s)/$(uname -m)" = Darwin/arm64 ] || return 0
+  local tag; tag=$(grep -s '^ELO_SEARCH_TAG=' "$ENVF" | cut -d= -f2)
+  local img="elo-local/search-arm64:$tag"
+  docker image inspect "$img" >/dev/null 2>&1 || bash installer/search-arm64.sh "registry.elo.com/eck-services/search:$tag" "$img"
+  export ELO_SEARCH_IMAGE="$img" ELO_SEARCH_PLATFORM=linux/arm64
+}
+
 cmd=${1:-}; shift || true
 # Commands that need the Docker engine start it if it was stopped (e.g. from the Administration panel).
 case "$cmd" in pull|cache|up|start|restart|rerun|license|enable|sources)
@@ -269,7 +278,9 @@ case "$cmd" in
                [ $f = 1 ] || echo ","; f=0; printf '    "%s": "%s"' "${kv%%=*}" "$(js "${kv#*=}")"; done
              echo; echo "  }"; echo "}"; } > "$CACHE/manifest-$etag.json"
            echo "manifest $CACHE/manifest-$etag.json" ;;
-  up)      make_env; sysctl -w vm.max_map_count=262144 >/dev/null; docker compose up -d ;;
+  # up [service...]: the whole stack, or only the given services (recreated when their definition changed).
+  up)      make_env; native_search; sysctl -w vm.max_map_count=262144 >/dev/null
+           if [ $# -gt 0 ]; then docker compose up -d --no-deps "$@"; else docker compose up -d; fi ;;
   status)  REPO=$(grep -h '^REPO=' "$ENVF" | cut -d= -f2-); PORT_SERVER=$(grep -h '^PORT_SERVER=' "$ENVF" | cut -d= -f2-)   # not sourced: values may hold spaces
            docker compose ps -a --format 'table {{.Name}}\t{{.State}}\t{{.Status}}'
            echo "Web Client:    http://localhost:${PORT_SERVER:-9090}/$REPO/plugin/de.elo.ix.plugin.proxy/web/"
