@@ -23,7 +23,7 @@ COPY --from=elo /usr/sbin/process_config /usr/sbin/process_config
 COPY --from=elo /lib64/ld-linux-x86-64.so.2 /lib64/ld-linux-x86-64.so.2
 COPY --from=elo /lib64/libc.so.6 /lib64/libpthread.so.0 /lib64/libresolv.so.2 /opt/amd64lib/
 COPY --from=elo /usr/sbin/gonfig /usr/sbin/elo-cloud-tools /opt/amd64lib/
-RUN for t in gonfig elo-cloud-tools; do printf '#!/bin/sh\\nexec /lib64/ld-linux-x86-64.so.2 --library-path /opt/amd64lib /opt/amd64lib/%s "$@"\\n' $t > /usr/sbin/$t; chmod 755 /usr/sbin/$t; done
+RUN for t in gonfig elo-cloud-tools; do printf '#!/bin/sh\\nexec /lib64/ld-linux-x86-64.so.2 --library-path /opt/amd64lib /opt/amd64lib/%s "\$@"\\n' \$t > /usr/sbin/\$t; chmod 755 /usr/sbin/\$t; done
 DOCKERFILE
   # Same environment, user, directory and start command as ELO's image.
   inspect '{{range .Config.Env}}{{println .}}{{end}}' | while IFS= read -r line; do
