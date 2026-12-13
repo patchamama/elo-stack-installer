@@ -1,0 +1,3 @@
+#!/bin/sh
+[ "$1" = is-active ] || { echo "not available inside the installer container"; exit 1; }
+if docker info >/dev/null 2>&1; then echo active; else echo inactive; exit 3; fi

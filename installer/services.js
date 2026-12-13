@@ -29,9 +29,9 @@ const probe = (url, timeoutMs) => new Promise(done => {
   req.on('error', e => done({ code: 0, error: e.code || e.message }));
 });
 // ok: the service answers, including "sign in first" (401/403).
-async function testUrls(urls, { host, timeoutMs = 15000 } = {}) {
+async function testUrls(urls, { timeoutMs = 15000 } = {}) {
   return Promise.all(Object.entries(urls).map(async ([name, url]) => {
-    const r = await probe(host ? url.replace(/\/\/localhost(?=[:/])/, `//${host}`) : url, timeoutMs);
+    const r = await probe(url, timeoutMs);
     return { name, url, code: r.code, error: r.error, ok: (r.code >= 200 && r.code < 400) || r.code === 401 || r.code === 403 };
   }));
 }

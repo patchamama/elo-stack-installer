@@ -212,9 +212,9 @@ resolve_tags() {
   done
 }
 
-# Apple Silicon: build (once per version) and use the native iSearch image, see installer/search-arm64.sh.
+# Apple Silicon and other arm64 machines: build (once per version) and use the native iSearch image, see installer/search-arm64.sh.
 native_search() {
-  [ "$(uname -s)/$(uname -m)" = Darwin/arm64 ] || return 0
+  case "$(uname -m)" in arm64|aarch64) ;; *) return 0 ;; esac
   local tag; tag=$(grep -s '^ELO_SEARCH_TAG=' "$ENVF" | cut -d= -f2)
   local img="elo-local/search-arm64:$tag"
   docker image inspect "$img" >/dev/null 2>&1 || bash installer/search-arm64.sh "registry.elo.com/eck-services/search:$tag" "$img"

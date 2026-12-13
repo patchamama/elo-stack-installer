@@ -662,7 +662,7 @@ app.post('/api/urls/test', wrap(async () => {
   if (!e) throw new Error('no installed stack');
   const base = await baseUrl(e), pt = portsOf(e), tg = x.getMode() === 'ssh' ? x.getTarget() : null;
   const at = p => base.replace(/:\d+$/, ':' + (tg?.portMap?.[p] || p + (tg?.portOffset || 0)));
-  return { ok: true, results: await testUrls(serviceUrls({ tag: e.ELO_TAG, repo: e.REPO || 'repository', ports: linkPorts(e), base, at }), { host: process.env.ELO_ACCESS_HOST }) };
+  return { ok: true, results: await testUrls(serviceUrls({ tag: e.ELO_TAG, repo: e.REPO || 'repository', ports: linkPorts(e), base, at })) };
 }));
 app.post('/api/service', wrap(async req => {
   const { action, services } = req.body || {};
@@ -1423,7 +1423,7 @@ app.post('/api/installations/delete', wrap(async req => {
     return { ok: true, out: out.trim() };
   }
   if (id === 'desktop') {
-    const ids = (await x.run('docker', ['--context', 'desktop-linux', 'ps', '-aq', '--filter', 'name=^elo'])).out.trim().split('\n').filter(Boolean);
+    const ids = (await x.run('docker', ['--context', 'desktop-linux', 'ps', '-a', '--format', '{{.Names}}', '--filter', 'name=^elo'])).out.trim().split('\n').filter(n => n && !n.startsWith('elo-installer'));
     const out = [];
     if (ids.length) out.push((await x.run('docker', ['--context', 'desktop-linux', 'rm', '-f', '-v', ...ids], { timeoutMs: 300000 })).out);
     const vols = (await x.run('docker', ['--context', 'desktop-linux', 'volume', 'ls', '-q'])).out.split('\n').filter(v => /^elo[a-z0-9]*_/.test(v));

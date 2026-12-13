@@ -1,0 +1,19 @@
+# The installer itself in Docker:  docker compose -f installer/compose.yml up -d --build   → http://localhost:3200
+# It gets the Docker socket (full control of Docker), so it is published on this computer only.
+name: elo-installer
+services:
+  installer:
+    build: .
+    image: elo-local/installer
+    container_name: elo-installer-app
+    restart: unless-stopped
+    ports: ["127.0.0.1:3200:3200"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ..:/app
+      - docker-config:/root/.docker
+      - state:/tmp/elo-installer
+volumes:
+  docker-config:
+  state:

@@ -1,0 +1,3 @@
+#!/bin/sh
+# vm.max_map_count belongs to the Docker host and cannot be set from a container.
+case "$1 $2" in "-w vm.max_map_count="*) exit 0 ;; *) exec /usr/sbin/sysctl "$@" ;; esac
