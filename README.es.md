@@ -77,6 +77,11 @@ node tools/inventory-md.js inventory.json elo-docker-list.md --readme README.md
 | Web Client | bloqueado si la licencia no incluye licencias de servidor/usuario del Web Client (`Missing Webclient Server License`) |
 | Memoria en uso | ~10,8 GB (search 4,8 GB, tr2 2,2 GB, server 1,5 GB, as 1 GB, flows ~1,3 GB) |
 
+### Novedades en 0.8.0
+
+- **Explorador de búsqueda:** vista previa con palabras resaltadas (PDF, imágenes, HTML, XML, JSON, código, texto), ruta en el repositorio, abrir en Web Client o Java Client, búsqueda por tipo de archivo, historial, y otras instalaciones ELO como fuentes (URL de IX, usuario, contraseña; URL de Elasticsearch opcional).
+- **`start-docker.sh` / `start-docker.bat`:** instalan, actualizan y levantan el instalador en un contenedor.
+
 ### Novedades en 0.7.0
 
 - **Explorador de búsqueda:** archiva 16 documentos de ejemplo (facturas XML y texto, contratos, pedido, correo, CSV, acta) o tus propios archivos en la carpeta `ELO Explorer samples`, y muestra cuáles faltan. Nuevo diseño y más consultas de ejemplo.

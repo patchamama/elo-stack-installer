@@ -103,6 +103,39 @@ Next meeting: 2026-12-15.
 ` },
   ];
 
+  // A one-page PDF with text, written by hand (offsets of the cross-reference table computed here).
+  const pdf = lines => {
+    const stream = `BT /F1 13 Tf 60 770 Td 18 TL ${lines.map(l => `(${l.replace(/[\\()]/g, '\\$&')}) '`).join(' ')} ET`;
+    const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>', `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`];
+    let out = '%PDF-1.4\n';
+    const offsets = objects.map((o, i) => { const at = out.length; out += `${i + 1} 0 obj\n${o}\nendobj\n`; return at; });
+    const xref = out.length;
+    return `${out}xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map(o => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  };
+  SAMPLES.push(
+    { name: 'offer-computerblitz.pdf', content: pdf(['OFFER A-2026-118 - Computerblitz AG', '4 x Monitor 27 inch at 219.00 EUR', '4 x Tastatur mechanisch at 79.50 EUR', 'Valid until 2026-10-15. Delivery within ten days.']) },
+    { name: 'settings-archive.json', content: JSON.stringify({ archive: 'Contelo Demo', retentionYears: 10, ocr: { languages: ['de', 'en', 'es'], engine: 'ABBYY' }, workflow: { invoiceApproval: ['Keller', 'Braun'], limitEur: 1000 } }, null, 2) },
+    { name: 'vat-calculator.js', content: `// Gross amount and VAT of an invoice line.
+function gross(net, rate = 19) {
+  const vat = Math.round(net * rate) / 100;
+  return { net, vat, gross: Math.round((net + vat) * 100) / 100 };
+}
+console.log(gross(219), gross(79.5));
+` },
+    { name: 'report-open-invoices.html', content: `<!doctype html><html><head><meta charset="utf-8"><title>Open invoices</title>
+<style>body{font-family:sans-serif} table{border-collapse:collapse} td,th{border:1px solid #ccc;padding:4px 10px}</style></head>
+<body><h1>Open invoices, November 2026</h1><table><tr><th>Number</th><th>Vendor</th><th>Due</th></tr>
+<tr><td>CB-2026-0001</td><td>Computerblitz AG</td><td>2026-11-01</td></tr><tr><td>HK-88123</td><td>Holzkontor Weber KG</td><td>2026-12-07</td></tr></table></body></html>
+` },
+    { name: 'style-report.css', content: `/* Look of the printed invoice report */
+body { font-family: "Source Sans Pro", sans-serif; color: #222; }
+table.invoices { border-collapse: collapse; width: 100%; }
+table.invoices th { background: #ee7203; color: #fff; }
+` },
+    { name: 'logo-contelo.svg', content: `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="120" viewBox="0 0 320 120"><rect width="320" height="120" rx="24" fill="#ee7203"/><circle cx="62" cy="60" r="30" fill="#fff"/><text x="110" y="74" font-family="sans-serif" font-size="40" font-weight="700" fill="#fff">Contelo</text></svg>` });
+
   SAMPLES.push(...SAMPLES.filter(s => /^(invoice|credit-note).*\.xml$/.test(s.name)).map(s => ({ name: s.name.replace(/xml$/, 'txt'), content: readable(s.content) })));
 
   async function call(fetcher, method, body) {
@@ -143,9 +176,7 @@ Next meeting: 2026-12-15.
     const ext = /\.([A-Za-z0-9]{1,8})$/.exec(name)?.[1] || 'txt';
     document.docs = [{ ext, pathId: sord.path, encryptionSet: sord.details?.encryptionSet || 0 }];
     const begun = await call(fetcher, 'checkinDocBegin', { document });
-    const form = new FormData();
-    form.append('file', new Blob([content]), sord.name);
-    const res = await fetcher(`/samples/upload?${begun.docs[0].url.split('?')[1]}`, { method: 'POST', headers: { 'x-explorer': '1' }, body: form });
+    const res = await fetcher(`/samples/upload?${begun.docs[0].url.split('?')[1]}`, { method: 'POST', headers: { 'x-explorer': '1', 'content-type': 'application/octet-stream' }, body: new Blob([content]) });
     if (!res.ok) throw new Error(`upload of ${sord.name} failed (${res.status})`);
     begun.docs[0].uploadResult = await res.text();
     await call(fetcher, 'checkinDocEnd', { sord, sordZ: ALL, document: begun, unlockZ: { bset: '0' } });

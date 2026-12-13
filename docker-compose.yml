@@ -223,7 +223,25 @@ services:
       - ./explorer/default.conf.template:/etc/nginx/templates/default.conf.template:ro
       - ./explorer/search.html:/opt/explorer/search.html:ro
       - ./explorer/samples.js:/opt/explorer/samples.js:ro
+      - ./explorer/view.js:/opt/explorer/view.js:ro
       - certificates-search:/certs:ro
+
+  # Backend of the search page: other ELO sources, document details and files. Reached only through the explorer.
+  explorer-api:
+    image: node:22-alpine
+    container_name: ${ELO_INSTANCE:-elo}-explorer-api
+    restart: unless-stopped
+    profiles: [explorer]
+    environment:
+      REPO: ${REPO:-repository}
+      ELO_USER: ${AUTH_ADMIN_USERNAME:-Administrator}
+      ELO_PASSWORD: ${AUTH_ADMIN_PASSWORD}
+      ELO_WEB_PORT: ${PORT_SERVER:-9090}
+    command: [node, /app/api.js]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes:
+      - ./explorer/api.js:/app/api.js:ro
+      - data-explorer:/data
 
   # CloudBeaver (profile "cloudbeaver"): web database manager, the pgAdmin of SQL Server. It opens PostgreSQL (ELO) and
   # SQL Server (DocXtractor) with both connections already defined. Login: cbadmin / the SQL Server password.
@@ -262,6 +280,7 @@ services:
 
 volumes:
   data-cloudbeaver:
+  data-explorer:
   data-docxtractor:
   data-mssql:
   repository-system:

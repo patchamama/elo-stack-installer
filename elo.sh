@@ -424,10 +424,10 @@ case "$cmd" in
            fi
            grep -q "^COMPOSE_PROFILES=\(.*,\)\{0,1\}$p\(,.*\)\{0,1\}$" "$ENVF" || set_profile add "$p"
            [ "$p" != docxtractor ] || docker compose --profile "$p" build "$p"
-           docker compose --profile "$p" up -d --no-deps $(docker compose --profile "$p" config --services | grep -x -E "$p|$p-worker" || true) ;;
+           docker compose --profile "$p" up -d --no-deps $(docker compose --profile "$p" config --services | grep -x -E "$p|$p-worker|$p-api" || true) ;;
   disable) make_env >/dev/null; p=$1
            set_profile remove "$p"
-           for s in $(docker compose --profile "$p" config --services | grep -x -E "$p|$p-worker" || true); do docker compose --profile "$p" rm -sf "$s"; done ;;
+           for s in $(docker compose --profile "$p" config --services | grep -x -E "$p|$p-worker|$p-api" || true); do docker compose --profile "$p" rm -sf "$s"; done ;;
   # New license: re-run the ELO setup container with it (writes the license into the repository), then restart the server.
   license) LICENSE_FILE=${1:-${LICENSE_FILE:-}} make_env >/dev/null
            docker compose up -d --force-recreate --no-deps ix-setup

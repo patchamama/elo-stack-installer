@@ -27,20 +27,10 @@ server {
     proxy_read_timeout 300s;
   }
 
-  # Sample files (search page): only the calls that file a document, signed in as the administrator, and only for
-  # requests of the page itself (a custom header cannot be sent by another website without CORS, which is not granted).
-  location ~ ^/samples/ix/(checkoutSord|createSord|checkinSord|createDoc|checkinDocBegin|checkinDocEnd)$ {
-    if ($http_x_explorer != "1") { return 403; }
-    set $ix http://server:9090;
-    proxy_pass $ix/${REPO}/rest/IXServicePortIF/$1;
-    proxy_set_header Authorization "Basic ${IX_AUTH}";
-    proxy_read_timeout 120s;
-  }
-  location = /samples/upload {
-    if ($http_x_explorer != "1") { return 403; }
-    set $ix http://server:9090;
-    proxy_pass $ix/${REPO}/ix$is_args$args;
-    proxy_set_header Authorization "Basic ${IX_AUTH}";
+  # Sources, document details and files, and the sample files: the page's own backend (explorer/api.js).
+  location ~ ^/(api|samples)/ {
+    set $api http://explorer-api:8081;
+    proxy_pass $api;
     proxy_read_timeout 300s;
   }
 

@@ -31,10 +31,26 @@
   .ok { color: #1f9d6b; } .bad { color: #d33f55; }
   .hit h3 { margin: 0 0 6px; font-size: 16px; } .tag { display: inline-block; background: color-mix(in srgb, #3566e0 12%, transparent); border-radius: 999px; padding: 2px 11px; font-size: 12px; margin: 0 4px 4px 0; }
   pre { white-space: pre-wrap; word-break: break-word; margin: 8px 0 0; }
+  mark { background: #ffd88a; color: #222; border-radius: 3px; }
+  select { font: inherit; border-radius: 999px; padding: 7px 14px; border: 0; }
+  header button { background: rgba(255,255,255,.2); color: #fff; border-color: rgba(255,255,255,.4); }
+  .hit { display: flex; gap: 16px; } .hit .body { flex: 1; min-width: 0; }
+  .icon { width: 54px; text-align: center; flex: none; } .icon span { font-size: 30px; display: block; } .icon small { font-weight: 700; color: var(--muted); text-transform: uppercase; }
+  .icon img { width: 54px; height: 54px; object-fit: contain; border-radius: 12px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  .path { font-size: 13px; color: var(--muted); margin: 2px 0 6px; overflow-wrap: anywhere; }
+  .hit .row button, .hit .row a.btn { padding: 4px 13px; font-size: 13px; }
+  a.btn { border: 1px solid var(--line); border-radius: 999px; color: inherit; text-decoration: none; font-weight: 600; }
+  dialog { border: 0; border-radius: 22px; padding: 22px; background: var(--card); color: var(--text); width: min(980px, 92vw); max-height: 88vh; box-shadow: 0 24px 70px rgba(0,0,0,.4); }
+  dialog::backdrop { background: rgba(10,12,18,.55); backdrop-filter: blur(3px); }
+  #view iframe { width: 100%; height: 62vh; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+  #view img { max-width: 100%; max-height: 62vh; display: block; margin: auto; }
+  #view pre { background: var(--bg); border-radius: 14px; padding: 14px; max-height: 60vh; overflow: auto; font-size: 13px; }
+  .tagname { color: #3566e0; }
+  dialog form.add { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; } dialog form.add input { min-width: 0; border-radius: 12px; }
 </style>
 </head>
 <body>
-<header><h1>ELO search explorer</h1><span>Search what is filed in the repository</span><a href="/">IX API (Swagger) &rarr;</a></header>
+<header><h1>ELO search explorer</h1><label>Source <select id="source"></select></label><button id="settings">&#9881; Sources</button><a href="/">IX API (Swagger) &rarr;</a></header>
 <main>
   <div class="card">
     <h2>1 &middot; Test documents</h2>
@@ -49,14 +65,30 @@
     <h2>2 &middot; Search</h2>
     <form id="form" class="row"><input id="q" placeholder="Words, &quot;a phrase&quot;, or FIELD:value (query string syntax)" autofocus><button class="primary">Search</button></form>
     <p class="muted">Searches ELO's iSearch index: names, document content (OCR / full text) and form fields. Test tool: it ignores ELO permissions.</p>
+    <div id="history" class="row" style="margin-top:6px"></div>
     <div id="examples" class="groups"></div>
   </div>
   <details class="card"><summary>Elasticsearch request (editable)</summary><textarea id="body" spellcheck="false"></textarea><div class="row"><button class="blue" id="run">Run this request</button><button id="fields">List index fields</button></div></details>
   <div id="out"></div>
 </main>
+<dialog id="viewer"><div class="row"><h2 id="view-title" style="margin:0;flex:1"></h2><button id="view-close">Close</button></div><div class="path" id="view-path"></div><div id="view-hits" class="muted"></div><div id="view"></div></dialog>
+<dialog id="sources"><div class="row"><h2 style="margin:0;flex:1">ELO sources</h2><button id="sources-close">Close</button></div>
+  <p class="muted">Other ELO installations to search. Passwords are saved unencrypted in this explorer's Docker volume (this computer only). Without an Elasticsearch URL the search runs through the Index Server: words and <code>elo_ext:pdf</code>, not the whole query syntax.</p>
+  <div id="source-list"></div>
+  <form class="add" id="source-add">
+    <input name="name" placeholder="Name" required><input name="url" placeholder="IX URL: http://host:9090/repository/ix" required>
+    <input name="user" placeholder="User" required><input name="password" type="password" placeholder="Password">
+    <input name="esUrl" placeholder="Elasticsearch URL (optional): https://host:9200"><input name="esUser" placeholder="Elasticsearch user (optional)">
+    <input name="esPassword" type="password" placeholder="Elasticsearch password (optional)"><button class="green">Connect and save</button>
+  </form>
+  <div class="row" style="margin-top:10px"><button id="community">Fill in ELO Community (own account needed)</button><span id="source-msg" class="bad"></span></div>
+</dialog>
 <script src="samples.js"></script>
+<script src="view.js"></script>
 <script>
 const EXAMPLES = [
+  ['#d9467a', 'By document type', [['PDF files', 'elo_ext:pdf'], ['XML files', 'elo_ext:xml'], ['JavaScript files', 'elo_ext:js'], ['JSON and CSS', 'elo_ext:(json OR css)'],
+    ['Web pages', 'elo_ext:html'], ['Images', 'elo_ext:(svg OR png OR jpg)'], ['Office documents', 'elo_ext:(docx OR xlsx OR pptx)'], ['PDFs about one vendor', 'Computerblitz AND elo_ext:pdf']]],
   ['#ee7203', 'The sample documents', [['Everything about Computerblitz', 'Computerblitz'], ['Contracts and their termination', 'contract* AND terminat*'],
     ['The notice period e-mail', '"notice period"'], ['Project Quetzal', 'Quetzal'], ['XML invoices by name', 'title_none:invoice*'], ['An IBAN in the content', 'DE02120300000000202051']]],
   ['#3566e0', 'Words and phrases', [['Exact phrase', '"three months notice"'], ['Words close to each other', '"payment days"~5'], ['Both words required', 'Monitor AND Tastatur'],
@@ -67,7 +99,18 @@ const EXAMPLES = [
     ['Invoice number (code)', 'LINE_ACCOUNTING_NUMBER:CB-2026*'], ['Form field by value', 'LINE_DX_STATUS:Done'], ['Filed in the last day', 'sord_tstamp:[now-1d TO *]']]],
 ];
 const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const { esc, terms, mark, kind, icon } = View;
+let current = 'local', sourceList = [], lastQuery = '';
+const source = () => sourceList.find((s) => s.id === current) || { id: 'local', es: true };
+// Every call about documents names the source it is for.
+const at = (url) => `${url}${url.includes('?') ? '&' : '?'}source=${encodeURIComponent(current)}`;
+const fetcher = (url, options) => fetch(at(url), options);
+const api = async (url, body, method) => {
+  const res = await fetch(url, body || method ? { method: method || 'POST', headers: { 'content-type': 'application/json', 'x-explorer': '1' }, body: body && JSON.stringify(body) } : {});
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `answer ${res.status}`);
+  return data;
+};
 // Highlight marks are restored after escaping: document content is never inserted as HTML.
 const marked = (s) => esc(s).replace(/&lt;(\/?)em&gt;/g, '<$1em>');
 const request = (query) => ({
@@ -78,11 +121,124 @@ const request = (query) => ({
 });
 
 async function es(body) {
+  if (current !== 'local') return api(at('/api/search'), source().es ? body : { q: lastQuery });
   const res = await fetch('/es/search', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error?.root_cause?.[0]?.reason || `iSearch answered ${res.status}`);
   return data;
 }
+
+// What was found, by position in the list; filled in with path, type and links as the answers arrive.
+const shown = [];
+async function describe(i) {
+  const item = shown[i];
+  try { item.doc = await api(at(`/api/doc?guid=${encodeURIComponent(item.guid)}`)); }
+  catch (error) { item.doc = { error: error.message }; }
+  const card = document.querySelector(`.hit[data-i="${i}"]`);
+  if (!card || shown[i] !== item) return;
+  card.querySelector('.path').textContent = item.doc.error ? item.doc.error : `\u{1F4C2} ${item.doc.path || '(repository root)'}`;
+  item.ext = item.doc.ext || item.ext;
+  card.querySelector('.icon').innerHTML = `${kind(item.ext) === 'image' ? `<img alt="" data-do="preview" src="${esc(at(`/api/file?guid=${encodeURIComponent(item.guid)}`))}">` : ''}<span>${icon(item.ext)}</span><small>${esc(item.ext)}</small>`;
+  if (!item.doc.ext) card.querySelectorAll('[data-do="preview"], [data-do="get"]').forEach((b) => b.remove());
+}
+
+const tags = (xml) => xml.replace(/(&lt;\/?[\w:.-]+)/g, '<span class="tagname">$1</span>');
+// A rendered page of the repository: words marked in its text, shown without scripts or anything loaded from outside.
+function rendered(html, words) {
+  const page = new DOMParser().parseFromString(html, 'text/html');
+  const walker = page.createTreeWalker(page.body, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode()) if (!/^(SCRIPT|STYLE)$/.test(walker.currentNode.parentElement.tagName)) nodes.push(walker.currentNode);
+  for (const node of nodes) { const span = page.createElement('span'); span.innerHTML = mark(node.textContent, words); node.replaceWith(span); }
+  return `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">${page.documentElement.innerHTML}`;
+}
+async function preview(item) {
+  const words = terms(lastQuery), url = at(`/api/file?guid=${encodeURIComponent(item.guid)}`), type = kind(item.ext);
+  $('view-title').textContent = `${icon(item.ext)} ${item.name}`;
+  $('view-path').textContent = item.doc?.path || '';
+  $('view-hits').innerHTML = item.marks;
+  const view = $('view');
+  view.innerHTML = 'Loading\u2026';
+  $('viewer').showModal();
+  try {
+    if (type === 'pdf') { view.innerHTML = `<iframe title="PDF" src="${esc(url)}"></iframe>`; return; }
+    if (type === 'image') { view.innerHTML = `<img alt="${esc(item.name)}" src="${esc(url)}">`; return; }
+    if (type === 'other') { view.innerHTML = `<p>This type cannot be shown in the browser. <a href="${esc(url)}&download=1">Download it</a> or open it with an ELO client.</p>`; return; }
+    const res = await fetch(url);
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `answer ${res.status}`);
+    let text = await res.text();
+    if (item.ext === 'json') { try { text = JSON.stringify(JSON.parse(text), null, 2); } catch {} }
+    const code = item.ext === 'xml' || type === 'html' ? tags(mark(text, words)) : mark(text, words);
+    if (type !== 'html') { view.innerHTML = `<pre>${code}</pre>`; return; }
+    view.innerHTML = `<div class="row" style="margin-bottom:8px"><button id="as-page">Page</button><button id="as-code">Source</button></div><div id="view-html"></div>`;
+    const page = () => { const frame = document.createElement('iframe'); frame.setAttribute('sandbox', ''); frame.srcdoc = rendered(text, words); $('view-html').replaceChildren(frame); };
+    $('as-page').onclick = page;
+    $('as-code').onclick = () => { $('view-html').innerHTML = `<pre>${code}</pre>`; };
+    page();
+  } catch (error) { view.innerHTML = `<p class="bad">${esc(error.message)}</p>`; }
+}
+
+// The installer of this computer can start the installed Java Client; without it the elodms: link is tried.
+async function javaClient(item) {
+  try {
+    const res = await fetch('http://localhost:3200/api/javaclient/open', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ guid: item.doc.guid }) });
+    const data = await res.json();
+    if (data.opened) return;
+    if (data.command) { prompt('Run this in a terminal of your computer:', data.command); return; }
+  } catch { /* no installer running */ }
+  location.href = item.doc.elodms;
+}
+$('out').onclick = (event) => {
+  const action = event.target.closest('[data-do]')?.dataset.do, card = event.target.closest('.hit');
+  const item = card && shown[card.dataset.i];
+  if (!action || action === 'get' || !item?.doc || item.doc.error) return;
+  if (action === 'preview') preview(item);
+  if (action === 'web') window.open(item.doc.webUrl, '_blank', 'noopener');
+  if (action === 'java') javaClient(item);
+};
+$('view-close').onclick = () => $('viewer').close();
+$('viewer').onclose = () => { $('view').innerHTML = ''; };
+
+// Past searches, kept in this browser.
+const HISTORY = 'eloSearchHistory';
+const past = () => { try { return JSON.parse(localStorage.getItem(HISTORY)) || []; } catch { return []; } };
+function remember(query) {
+  const all = [query, ...past().filter((q) => q !== query)].slice(0, 20);
+  localStorage.setItem(HISTORY, JSON.stringify(all));
+  drawHistory();
+}
+function drawHistory() {
+  const all = past();
+  $('history').innerHTML = all.length ? `<b>History</b> ${all.map((q, i) => `<button data-q="${i}">${esc(q)}</button>`).join('')}<button data-clear class="bad">Clear</button>` : '';
+}
+$('history').onclick = (event) => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  if (button.hasAttribute('data-clear')) { localStorage.removeItem(HISTORY); drawHistory(); } else search(past()[button.dataset.q]);
+};
+
+// The sources that can be searched.
+async function loadSources() {
+  try { sourceList = (await api('/api/sources')).sources; } catch { sourceList = [{ id: 'local', name: 'This installation', es: true }]; }
+  if (!sourceList.some((s) => s.id === current)) current = 'local';
+  $('source').innerHTML = sourceList.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
+  $('source').value = current;
+  $('source-list').innerHTML = sourceList.map((s) => `<div class="row" style="margin:6px 0"><b>${esc(s.name)}</b><span class="muted">${esc(s.url)} ${s.es ? '\u00b7 Elasticsearch' : ''}</span>${s.id === 'local' ? '' : `<button data-remove="${esc(s.id)}">Remove</button>`}</div>`).join('');
+}
+$('source').onchange = () => { current = $('source').value; $('out').innerHTML = ''; checkSamples(); };
+$('settings').onclick = () => $('sources').showModal();
+$('sources-close').onclick = () => $('sources').close();
+$('community').onclick = () => { const f = $('source-add'); f.name.value = 'ELO Community'; f.url.value = 'https://community.elo.com/community/ix'; f.user.focus(); };
+$('source-list').onclick = async (event) => { const id = event.target.dataset.remove; if (!id) return; await api(`/api/sources?id=${encodeURIComponent(id)}`, null, 'DELETE'); await loadSources(); checkSamples(); };
+$('source-add').onsubmit = async (event) => {
+  event.preventDefault();
+  $('source-msg').textContent = 'Connecting\u2026';
+  try {
+    const added = await api('/api/sources', Object.fromEntries(new FormData(event.target)));
+    current = added.id; event.target.reset(); $('source-msg').textContent = '';
+    await loadSources(); $('sources').close(); checkSamples();
+  } catch (error) { $('source-msg').textContent = error.message; }
+};
 
 async function run(body) {
   $('out').innerHTML = '<div class="card muted">Searching…</div>';
@@ -97,22 +253,30 @@ async function run(body) {
       const found = await es({ size: 100, stored_fields: ['*'], query: { bool: { filter: [{ terms: { sord_guid: guids } }] } } });
       for (const h of found.hits.hits) if (first(h, 'title_none') || first(h, 'title_en')) entries.set(first(h, 'sord_guid'), h.fields);
     }
-    $('out').innerHTML = `<p class="muted">${data.hits.total.value} hits in ${data.took} ms</p>` + hits.map((hit) => {
+    $('out').innerHTML = `<p class="muted">${data.hits.total.value} hits in ${data.took} ms</p>` + hits.map((hit, i) => {
       const guid = first(hit, 'sord_guid') || hit._id;
       const fields = { ...entries.get(guid), ...hit.fields };
       const get = (name) => fields[name]?.[0];
       const lines = Object.keys(fields).filter((k) => k.startsWith('LINE_') && !k.startsWith('LINE_ELO') && !k.includes('.')).map((k) => `<span class="tag">${esc(k.slice(5))}: ${esc(fields[k].join(', '))}</span>`);
-      const marks = Object.entries(hit.highlight ?? {}).slice(0, 3).map(([k, v]) => `<div><span class="muted">${esc(k)}</span> ${v.map(marked).join(' … ')}</div>`);
-      return `<div class="card hit"><h3>${esc(get('title_none') || get('title_en') || '(content)')}</h3>
+      const marks = Object.entries(hit.highlight ?? {}).slice(0, 3).map(([k, v]) => `<div><span class="muted">${esc(k)}</span> ${v.map(marked).join(' \u2026 ')}</div>`);
+      const name = get('title_none') || get('title_en') || '(content)';
+      const ext = get('elo_ext') || /\.(\w+)$/.exec(name)?.[1] || '';
+      shown[i] = { guid, name, ext, marks: marks.join('') };
+      return `<div class="card hit" data-i="${i}"><div class="icon"><span>${icon(ext)}</span><small>${esc(ext)}</small></div><div class="body"><h3>${esc(name)}</h3>
+        <div class="path">&hellip;</div>
         <div><span class="tag">${esc(get('sord_maskName') || get('elo_es_doctype') || '')}</span><span class="tag">id ${esc(get('elo_id') ?? '?')}</span> <span class="muted">${esc(guid)}</span></div>
-        <div>${lines.join(' ')}</div>${marks.join('')}</div>`;
+        <div>${lines.join(' ')}</div>${marks.join('')}
+        <div class="row" style="margin-top:8px"><button class="primary" data-do="preview">Preview</button><button class="blue" data-do="web">Web Client</button><button class="green" data-do="java">Java Client</button><a class="btn" data-do="get" href="${esc(at(`/api/file?download=1&guid=${encodeURIComponent(guid)}`))}">Download</a></div></div></div>`;
     }).join('');
+    hits.forEach((_, i) => describe(i));
   } catch (error) {
     $('out').innerHTML = `<div class="card">${esc(error.message)}</div>`;
   }
 }
 
 function search(query) {
+  lastQuery = query;
+  remember(query);
   $('q').value = query;
   const body = request(query);
   $('body').value = JSON.stringify(body, null, 2);
@@ -142,7 +306,7 @@ const sampleState = (html) => { $('sample-state').innerHTML = html; };
 let missing = [];
 async function checkSamples() {
   try {
-    missing = await Samples.missing(fetch.bind(window));
+    missing = await Samples.missing(fetcher);
     const total = Samples.SAMPLES.length;
     sampleState(missing.length
       ? `<span class="bad">${missing.length} of ${total} sample files are not in the repository:</span> ${missing.map((n) => `<span class="tag">${esc(n)}</span>`).join('')}`
@@ -154,10 +318,10 @@ async function fileAll(files) {
   $('add-samples').disabled = $('pick').disabled = true;
   const failed = [];
   try {
-    const parent = await Samples.folder(fetch.bind(window));
+    const parent = await Samples.folder(fetcher);
     for (const [i, file] of files.entries()) {
       sampleState(`Filing ${i + 1} of ${files.length}: <b>${esc(file.name)}</b>&hellip;`);
-      try { await Samples.upload(fetch.bind(window), parent, file.name, file.content); }
+      try { await Samples.upload(fetcher, parent, file.name, file.content); }
       catch (error) { failed.push(`${file.name}: ${error.message}`); }
     }
   } catch (error) { failed.push(error.message); }
@@ -168,7 +332,8 @@ async function fileAll(files) {
 $('add-samples').onclick = () => fileAll(Samples.SAMPLES.filter((s) => missing.includes(s.name)));
 $('pick').onclick = () => $('files').click();
 $('files').onchange = () => { const list = [...$('files').files].map((f) => ({ name: f.name, content: f })); $('files').value = ''; if (list.length) fileAll(list); };
-checkSamples();
+drawHistory();
+loadSources().then(checkSamples);
 $('body').value = JSON.stringify(request('Computerblitz'), null, 2);
 </script>
 </body>

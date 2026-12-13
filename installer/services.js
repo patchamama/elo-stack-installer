@@ -60,10 +60,10 @@ function toolCredentials(env) {
   return { ...(on('docxtractor') ? { 'SQL Server (DocXtractor)': ['sa', sql] } : {}), ...(on('cloudbeaver') ? { 'CloudBeaver': ['cbadmin', sql] } : {}) };
 }
 
-// The "ELOClient <major>" folder in /Applications that matches the stack, else the newest one.
-function javaClientApp(folders, major) {
-  const clients = folders.filter(f => /^ELOClient \d+$/.test(f)).sort();
-  return clients.find(f => f === `ELOClient ${major}`) || clients.pop();
+// The ELO client application among those found in /Applications/elo*: the stack's major version, else the newest.
+function javaClientApp(apps, major) {
+  const clients = apps.filter(a => !/uninstall|updater|setup/i.test(a.split('/').pop())).sort();
+  return clients.find(a => new RegExp(`\\D${major}(\\D|$)`).test(a.slice(a.indexOf('/Applications') + 13))) || clients.pop();
 }
 
 // Cached versions and their native arm64 state. available: "service:tag" already converted (in Docker or as a tar).

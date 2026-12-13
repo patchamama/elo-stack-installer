@@ -954,43 +954,30 @@ echo "__STEP__ Done"`);
 
 // ── ELO Java Client of this computer ─────────────────────────────────────────
 // Opening a program is only for this computer; in a container nothing is opened, only the command is answered.
-// Which cached versions already have native arm64 images, and converting one before installing it.
-async function cachedArm64() {
-  const loc = await localImages(), byTag = {}, refs = new Set([...Object.keys(loc.docker), ...loc.tars.map(t => t.ref)]);
-  for (const ref of refs) { const m = /^registry\.elo\.com\/eck-services\/([^:]+):(v\d+-[\w.-]+)$/.exec(ref); if (m) (byTag[m[2]] ||= {})[m[1]] = m[2]; }
-  const out = await x.sh(`docker images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null | grep '^elo-local/.*-arm64:'; ls ${x.shq(armDir())} 2>/dev/null; true`, 60);
-  const available = new Set();
-  for (const l of out.split('\n').map(s => s.trim())) { const m = /^(?:elo-local\/)?([a-z0-9-]+)-arm64[:_](.+?)(?:\.tar)?$/.exec(l); if (m) available.add(`${m[1]}:${m[2]}`); }
-  // Versions are named after their server image; a manifest tells the tags of the other services.
-  const versions = Object.keys(byTag).filter(tag => byTag[tag].server).sort().map(tag => {
-    let services = byTag[tag];
-    try { const m = JSON.parse(fs.readFileSync(`${cacheDir()}/manifest-${tag}.json`, 'utf8')); services = Object.fromEntries(m.images.map(i => /eck-services\/([^:]+):(.+)$/.exec(i.ref)).filter(Boolean).map(r => [r[1], r[2]])); } catch {}
-    return { tag, services };
-  });
-  return arm64Versions(versions, available);
-}
-app.get('/api/arm64/versions', wrap(async () => (process.arch !== 'arm64' ? { ok: true, supported: false, versions: [] }
-  : { ok: true, supported: true, folder: armDir(), versions: await cachedArm64() })));
-app.post('/api/arm64/version', wrap(async req => {
-  if (process.arch !== 'arm64') throw new Error('arm64 computers only');
-  const v = (await cachedArm64()).find(e => e.tag === req.body?.tag);
-  if (!v) throw new Error('this version is not in the cache');
-  const env = Object.entries(v.services).map(([s, t]) => `ELO_TAG_${s.toUpperCase().replace(/-/g, '_')}=${x.shq(t)}`).join(' ');
-  // A name without installation: only the versions given here are used, no stack is touched.
-  return x.startJob('arm64', `set -e; export ELO_DIR=${x.shq(x.eloDir())} ELO_INSTANCE=armconvert ELO_TAG=${x.shq(v.tag)} ${env}; ${cacheEnv()}E=$(mktemp /tmp/elo-XXXXXX); tr -d '\\r' < "$ELO_DIR/elo.sh" > $E
-echo "__STEP__ Converting ELO ${v.tag} to arm64"; bash $E arm64 convert ${x.shq(armDir())}
-echo "__DONE__"`);
-}));
-
-app.post('/api/javaclient/open', (req, res, next) => (fs.existsSync('/.dockerenv') ? next() : terminals.localOnly(req, res, next)), wrap(async () => {
-  const e = await readEnv().catch(() => null), major = /^v(\d+)/.exec(e?.ELO_TAG || '')?.[1];
+// The search page (another port of this computer) asks too, to open one document: {guid} becomes an elodms: link.
+const localPage = req => /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(req.get('origin') || '');
+const sharedWithLocalPages = (req, res, next) => {
+  if (localPage(req)) res.set({ 'Access-Control-Allow-Origin': req.get('origin'), 'Access-Control-Allow-Headers': 'content-type', 'Access-Control-Allow-Private-Network': 'true' });
+  if (req.method === 'OPTIONS') return res.sendStatus(localPage(req) ? 204 : 403);
+  next();
+};
+app.options('/api/javaclient/open', sharedWithLocalPages);
+app.post('/api/javaclient/open', sharedWithLocalPages, (req, res, next) => (fs.existsSync('/.dockerenv') || (localPage(req) && /^(127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)$/.test(req.socket.remoteAddress || '')) ? next() : terminals.localOnly(req, res, next)), wrap(async req => {
+  const e = await readEnv().catch(() => null), major = /^v(\d+)/.exec(e?.ELO_TAG || '')?.[1] || '23';
+  const guid = /^\(?[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\)?$/.test(req.body?.guid || '') ? `(${req.body.guid.replace(/[()]/g, '')})` : null;
+  const link = guid ? `elodms://${guid}` : null;
   // In a container the client is on the host: on Apple Silicon (arm64 container) the command to run there is shown.
-  if (fs.existsSync('/.dockerenv')) return process.arch === 'arm64' ? { ok: true, command: `open "/Applications/ELOClient ${major || '23'}/ELO.app"` } : { ok: true };
+  if (fs.existsSync('/.dockerenv')) return process.arch === 'arm64' ? { ok: true, command: `open -a "/Applications/ELOClient ${major}/ELO.app"${link ? ` "${link}"` : ''}` } : { ok: true };
   if (process.platform !== 'darwin') return { ok: true };
-  const app = javaClientApp(fs.readdirSync('/Applications'), major);
-  if (!app) return { ok: true };
-  await new Promise((done, failed) => require('child_process').execFile('open', [`/Applications/${app}/ELO.app`], err => (err ? failed(err) : done())));
-  return { ok: true, opened: app };
+  const apps = fs.readdirSync('/Applications').filter(n => /^elo/i.test(n)).flatMap(n => {
+    const full = `/Applications/${n}`;
+    if (n.endsWith('.app')) return [full];
+    try { return fs.readdirSync(full).filter(f => f.endsWith('.app')).map(f => `${full}/${f}`); } catch { return []; }
+  });
+  const found = javaClientApp(apps, major);
+  if (!found) return { ok: true };
+  await new Promise((done, failed) => require('child_process').execFile('open', link ? ['-a', found, link] : [found], err => (err ? failed(err) : done())));
+  return { ok: true, opened: found };
 }));
 
 // ── Optional services (as | flows | pgadmin) ────────────────────────────────

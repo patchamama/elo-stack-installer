@@ -33,9 +33,10 @@ test('the tool logins appear only for the enabled tools', () => {
 
 test('the Java Client of the stack version is chosen, else the newest', () => {
   const { javaClientApp } = require('../services');
-  assert.strictEqual(javaClientApp(['ELOClient 25', 'Other.app', 'ELOClient 23'], '23'), 'ELOClient 23');
-  assert.strictEqual(javaClientApp(['ELOClient 25', 'ELOClient 23'], '21'), 'ELOClient 25');
-  assert.strictEqual(javaClientApp(['Other.app'], '23'), undefined);
+  const apps = ['/Applications/ELOClient 25/ELO.app', '/Applications/ELOClient 23/Uninstall ELO.app', '/Applications/ELOClient 23/ELO.app'];
+  assert.strictEqual(javaClientApp(apps, '23'), '/Applications/ELOClient 23/ELO.app');
+  assert.strictEqual(javaClientApp(apps, '21'), '/Applications/ELOClient 25/ELO.app');
+  assert.strictEqual(javaClientApp([], '23'), undefined);
 });
 
 test('a cached version says whether it can run natively on arm64', () => {

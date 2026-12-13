@@ -106,6 +106,11 @@ operational ~2 min after start; `.pk` license downloaded by `ix-setup`; Index Se
 administrator login OK (EULA on first login). The Web Client is blocked when the license has no Web Client server/user
 licenses (`Missing Webclient Server License`). Memory in use ~10.8 GB.
 
+### New in 0.8.0
+
+- **Search explorer:** preview with highlighted words (PDF, images, HTML, XML, JSON, code, text), path in the repository, open in the Web Client or Java Client, search by file type, history, and other ELO installations as sources (IX URL, user, password; optional Elasticsearch URL).
+- **`start-docker.sh` / `start-docker.bat`:** install, update and start the installer as a container.
+
 ### New in 0.7.0
 
 - **Search explorer:** files 16 sample documents (XML and text invoices, contracts, order, e-mail, CSV, minutes) or your own files into the folder `ELO Explorer samples`, and shows which are missing. New look and more example queries.

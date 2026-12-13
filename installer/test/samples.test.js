@@ -51,3 +51,11 @@ test('every XML invoice has a text copy, because ELO indexes only the name of an
     for (const tag of ['InvoiceNumber', 'IBAN', 'VatId']) assert.ok(copy.content.includes(new RegExp(`<${tag}>([^<]+)<`).exec(xml.content)[1]), `${xml.name} ${tag}`);
   }
 });
+
+test('the upload sends the file itself: ELO stores the request body as it arrives', async () => {
+  const s = server([]);
+  let sent;
+  await S.upload((url, opt) => { if (url.startsWith('/samples/upload?')) sent = opt.body; return s.fetcher(url, opt); }, 7, 'a.txt', 'hello');
+  assert.ok(sent instanceof Blob);
+  assert.strictEqual(await sent.text(), 'hello');
+});
