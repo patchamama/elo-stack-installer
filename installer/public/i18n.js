@@ -539,6 +539,57 @@ Object.assign(I18N.es, {
   "m.rerun": "Ejecutar de nuevo",
   "m.rerunAsk": "{s} se ejecuta una vez al instalar. ¿Ejecutarlo de nuevo ahora?",
 });
+Object.assign(I18N.en, {
+  "step.backup": "Backup",
+  "b.title": "Backup and restore",
+  "b.lead": "A backup holds everything of one instance: repository and documents, database, search index and configuration. It can be restored over any installed ELO instance.",
+  "b.instance": "Instance",
+  "b.folder": "Backup folder",
+  "b.create": "Create backup",
+  "b.stops": "The instance is stopped while copying and started again.",
+  "b.list": "Backups in this folder",
+  "b.none": "No backups yet.",
+  "b.restore": "Restore…",
+  "b.safety": "Back up the target instance first (recommended)",
+  "b.noInstance": "No installed ELO instance found. Install one first.",
+  "b.createAsk": "Create a backup of {i}? It is stopped while copying.",
+  "b.restoreAsk": "This OVERWRITES all data of instance {i} with the backup of {from}. Type {i} to confirm:",
+  "b.mismatch": "The name does not match: nothing was changed.",
+});
+Object.assign(I18N.de, {
+  "step.backup": "Sicherung",
+  "b.title": "Sichern und wiederherstellen",
+  "b.lead": "Eine Sicherung enthält alles einer Instanz: Repository und Dokumente, Datenbank, Suchindex und Konfiguration. Sie kann über jede installierte ELO-Instanz wiederhergestellt werden.",
+  "b.instance": "Instanz",
+  "b.folder": "Sicherungsordner",
+  "b.create": "Sicherung erstellen",
+  "b.stops": "Die Instanz wird zum Kopieren angehalten und danach wieder gestartet.",
+  "b.list": "Sicherungen in diesem Ordner",
+  "b.none": "Noch keine Sicherungen.",
+  "b.restore": "Wiederherstellen…",
+  "b.safety": "Vorher die Zielinstanz sichern (empfohlen)",
+  "b.noInstance": "Keine installierte ELO-Instanz gefunden. Zuerst eine installieren.",
+  "b.createAsk": "{i} sichern? Die Instanz wird zum Kopieren angehalten.",
+  "b.restoreAsk": "Alle Daten der Instanz {i} werden mit der Sicherung von {from} ÜBERSCHRIEBEN. Zum Bestätigen {i} eingeben:",
+  "b.mismatch": "Der Name stimmt nicht: nichts wurde geändert.",
+});
+Object.assign(I18N.es, {
+  "step.backup": "Backup",
+  "b.title": "Backup y restauración",
+  "b.lead": "Un backup guarda todo lo de una instancia: repositorio y documentos, base de datos, índice de búsqueda y configuración. Se puede restaurar sobre cualquier instancia de ELO instalada.",
+  "b.instance": "Instancia",
+  "b.folder": "Carpeta de backups",
+  "b.create": "Crear backup",
+  "b.stops": "La instancia se detiene mientras se copia y vuelve a arrancar.",
+  "b.list": "Backups en esta carpeta",
+  "b.none": "Todavía no hay backups.",
+  "b.restore": "Restaurar…",
+  "b.safety": "Hacer antes un backup de la instancia destino (recomendado)",
+  "b.noInstance": "No hay ninguna instancia de ELO instalada. Instala una primero.",
+  "b.createAsk": "¿Crear un backup de {i}? Se detiene mientras se copia.",
+  "b.restoreAsk": "Esto SOBREESCRIBE todos los datos de la instancia {i} con el backup de {from}. Escribe {i} para confirmar:",
+  "b.mismatch": "El nombre no coincide: no se cambió nada.",
+});
 let LANG = (() => { try { return localStorage.getItem('elo-lang') || 'en'; } catch { return 'en'; } })();
 function t(key, vars) {
   let s = (I18N[LANG] && I18N[LANG][key]) || I18N.en[key] || key;

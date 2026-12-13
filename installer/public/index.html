@@ -154,7 +154,7 @@ let VIEW = 'install';
 
 const TABS = ['install', 'admin', 'containers', 'help'];
 const STEPS = [['step.welcome', welcome], ['step.req', requirements], ['step.registry', registry], ['step.images', images],
-  ['step.license', license], ['step.config', config], ['step.install', install], ['step.tests', tests], ['step.access', access]];
+  ['step.license', license], ['step.config', config], ['step.install', install], ['step.tests', tests], ['step.access', access], ['step.backup', backupStep]];
 
 // ── Shell: language, theme, tabs ─────────────────────────────────────────────
 function setLang(l) { LANG = l; store('elo-lang', l); document.documentElement.lang = l; shell(); show(VIEW, true); }
@@ -1024,7 +1024,7 @@ async function ixTest(el) {
 // ── 9 Access ─────────────────────────────────────────────────────────────────
 async function access() {
   $('page').innerHTML = `<h2>${t('a.title')}</h2><p class="lead">${t('a.lead')}</p><div id="acc">${ld('access')}</div>
-    <div class="nav"><button class="btn" onclick="go(${W.step - 1})">${t('nav.back')}</button><button class="btn primary" onclick="show('admin')">${t('nav.toAdmin')}</button></div>`;
+    <div class="nav"><button class="btn" onclick="go(${W.step - 1})">${t('nav.back')}</button><button class="btn primary" onclick="show('admin')">${t('nav.toAdmin')}</button><button class="btn" onclick="next()">${t('step.backup')} →</button></div>`;
   $('acc').innerHTML = accessHtml(await loadStatus());
 }
 async function saveCreds() {
@@ -1052,6 +1052,40 @@ function accessHtml(st) {
     <p class="muted">${t('a.remote')}</p></div>
   <div class="card"><div class="row"><b>${t('a.creds')}</b><span class="muted">· ${t('stk.of')} <b>${esc(st.instance || 'elo')}</b></span><button class="btn small right" onclick="togglePw(this)">${t('a.show')}</button></div>
     <table>${Object.entries(st.credentials || {}).map(([k, [u, p]]) => `<tr><td>${esc(k)}</td><td>${esc(u)}</td><td class="pw secret" data-v="${esc(p)}">••••••••</td></tr>`).join('')}</table></div>`;
+}
+
+// ── 10 Backup and restore of a whole instance ───────────────────────────────
+const BK = { dir: '', inst: '', items: [], instances: [] };
+const fmtSize = b => b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(b / 1e6)) + ' MB';
+async function backupStep() {
+  $('page').innerHTML = `<h2>${t('b.title')}</h2><p class="lead">${t('b.lead')}</p><div id="bk">${ld('access')}</div><div id="bk-job"></div>
+    <div class="nav"><button class="btn" onclick="go(${W.step - 1})">${t('nav.back')}</button><button class="btn primary" onclick="show('admin')">${t('nav.toAdmin')}</button></div>`;
+  await backupLoad();
+}
+async function backupLoad() {
+  const [i, s] = await Promise.all([api('/instances'), api('/snapshots' + (BK.dir ? '?dir=' + encodeURIComponent(BK.dir) : ''))]);
+  if (!$('bk')) return;
+  if (!i.ok || !s.ok) { $('bk').innerHTML = `<div class="card tbad">${esc(i.error || s.error)}</div>`; return; }
+  BK.dir = s.dir; BK.items = s.items; BK.instances = i.instances.filter(v => !v.noenv);
+  if (!BK.instances.some(v => v.name === BK.inst)) BK.inst = BK.instances.some(v => v.name === i.current) ? i.current : BK.instances[0]?.name || '';
+  $('bk').innerHTML = BK.inst ? `<div class="card"><div class="row"><b>${t('b.instance')}</b><select onchange="BK.inst = this.value">${BK.instances.map(v => `<option value="${esc(v.name)}" ${v.name === BK.inst ? 'selected' : ''}>${esc(v.name)} · ${esc(v.tag || '?')}</option>`).join('')}</select></div>
+      <div class="row" style="margin-top:8px"><b>${t('b.folder')}</b><input style="flex:1" value="${esc(BK.dir)}" onchange="BK.dir = this.value; backupLoad()"><button class="btn small" onclick="backupPick()">${t('i.cacheDirPick')}</button></div>
+      <div class="row" style="margin-top:8px"><button class="btn primary" onclick="backupNow()">${t('b.create')}</button><span class="muted">${t('b.stops')}</span></div></div>
+    <div class="card"><b>${t('b.list')}</b>${BK.items.length ? `<table>${BK.items.map((b, n) => `<tr><td>${esc(new Date(b.savedAt).toLocaleString())}</td><td>${esc(b.instance)} · ${esc(b.eloTag)}</td><td>${fmtSize(b.bytes)}</td><td class="muted">${esc(b.path.split('/').pop())}</td><td><button class="btn small" onclick="backupRestore(${n})">${t('b.restore')}</button></td></tr>`).join('')}</table>` : `<p class="muted">${t('b.none')}</p>`}
+      <label class="row" style="margin-top:8px"><input type="checkbox" id="bk-safety" checked> ${t('b.safety')}</label></div>` : `<div class="card">${t('b.noInstance')}</div>`;
+}
+async function backupPick() {
+  const r = await api('/cache/pick', { purpose: 'backup' });
+  if (!r.ok) { alert(r.error); return; }
+  if (r.dir) { BK.dir = r.dir; await backupLoad(); }
+}
+const backupJob = (url, body) => runJob(url, body, $('bk-job'), ok => { CACHE.status = null; if (ok) backupLoad(); });
+async function backupNow() { if (confirm(t('b.createAsk', { i: BK.inst }))) await backupJob('/snapshots/backup', { instance: BK.inst, dir: BK.dir }); }
+async function backupRestore(n) {
+  const b = BK.items[n], typed = prompt(t('b.restoreAsk', { i: BK.inst, from: `${b.instance} · ${b.eloTag}` }));
+  if (typed === null) return;
+  if (typed.trim() !== BK.inst) { alert(t('b.mismatch')); return; }
+  await backupJob('/snapshots/restore', { instance: BK.inst, path: b.path, confirm: BK.inst, safety: $('bk-safety').checked, dir: BK.dir });
 }
 
 // ── Administration (cached; Refresh reloads) ─────────────────────────────────

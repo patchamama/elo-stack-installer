@@ -153,9 +153,9 @@ async function baseUrl(e) {
 const VERSION = require('./package.json').version;
 app.get('/api/version', (_req, res) => res.json({ ok: true, version: VERSION }));
 // Native macOS folder dialog for the image cache folder (null = cancelled).
-app.post('/api/cache/pick', (req, res, next) => terminals.localOnly(req, res, next), wrap(async () => {
+app.post('/api/cache/pick', (req, res, next) => terminals.localOnly(req, res, next), wrap(async req => {
   if (!x.IS_MAC) throw new Error('the folder dialog is only available on macOS: type the path instead');
-  const r = await x.run('osascript', ['-e', 'activate', '-e', 'POSIX path of (choose folder with prompt "ELO image cache folder")'], { timeoutMs: 600000 });
+  const r = await x.run('osascript', ['-e', 'activate', '-e', `POSIX path of (choose folder with prompt "${req.body?.purpose === 'backup' ? 'ELO backup folder' : 'ELO image cache folder'}")`], { timeoutMs: 600000 });
   if (r.code !== 0) { if (/-128/.test(r.err)) return { ok: true, dir: null }; throw new Error(r.err.trim() || 'the folder dialog failed'); }
   return { ok: true, dir: r.out.trim().replace(/(.)\/$/, '$1') };
 }));
@@ -1490,6 +1490,7 @@ app.use('/vendor/xterm-fit', express.static(path.join(__dirname, 'node_modules/@
 const terminals = require('./terminal')({ app, wrap, SSH_KEY, VM_DIR: prov.VM_DIR });
 
 require('./elolinks')({ app, wrap, terminals, localOnly: terminals.localOnly });
+require('./snapshots')({ app, wrap, x, instOf });
 
 // ELO / database credentials of a machine, typed by the user and kept (same protected store as the machine access data).
 // Test systems usually have elo/elo for ELO and elodb/elodb for the databases: "defaults" tries those.
