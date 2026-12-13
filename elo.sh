@@ -7,6 +7,8 @@
 #   elo.sh up              start the stack (sets vm.max_map_count for Elasticsearch)
 #   elo.sh status          container states and ELO URLs
 #   elo.sh stats           memory/CPU per container (JSON lines)
+#   elo.sh backup <folder>                  cold copy of all data volumes (repository, database, index) + configuration
+#   elo.sh restore <folder>                 OVERWRITE this instance with a backup (keeps its name and ports)
 #   elo.sh rerun <ix-setup|ix-import>     run a one-shot container again
 #   elo.sh stop|start|restart <service...>   manage single services (server, search, as, flows, tr2, ...)
 #   elo.sh enable|disable <as|flows|pgadmin> optional services (persisted in COMPOSE_PROFILES)
@@ -219,7 +221,7 @@ native_search() {
 
 cmd=${1:-}; shift || true
 # Commands that need the Docker engine start it if it was stopped (e.g. from the Administration panel).
-case "$cmd" in pull|cache|up|start|restart|rerun|license|enable|sources)
+case "$cmd" in pull|cache|up|start|restart|rerun|license|enable|sources|backup|restore)
   docker info >/dev/null 2>&1 || { echo "starting the Docker engine"; systemctl start docker 2>/dev/null || service docker start >/dev/null 2>&1; sleep 3; } ;;
 esac
 # COMPOSE_PROFILES of the env file with profile $2 added ($1=add) or removed ($1=remove); portable (no GNU sed).
@@ -231,7 +233,69 @@ set_profile() {
   new=$(awk -v v="$new" '/^COMPOSE_PROFILES=/ { print "COMPOSE_PROFILES=" v; next } { print }' "$ENVF"); printf '%s\n' "$new" > "$ENVF"
 }
 
+# --- backup / restore of a whole instance --------------------------------------------------------------------
+project_volumes() { docker volume ls -q --filter "label=com.docker.compose.project=$INST"; }
+# The stack's own PostgreSQL image (always there once installed) reads and writes the volumes, so nothing extra is pulled.
+volume_tool() { grep -m1 -E '^[[:space:]]*image: docker\.io/library/postgres' docker-compose.yml | awk '{print $2}'; }
+# Cold copy: the instance is stopped so database, repository and search index match each other. The volumes are streamed
+# over stdout, so it also works when this script runs inside a container or against another Docker host.
+backup_instance() {
+  local dest=$1 img running v short names=""
+  [ -f "$ENVF" ] || { echo "ERROR: instance $INST is not installed (no $ENVF)"; return 1; }
+  [ ! -e "$dest/manifest.json" ] || { echo "ERROR: $dest already holds a backup"; return 1; }
+  [ -n "$(project_volumes)" ] || { echo "ERROR: instance $INST has no data volumes"; return 1; }
+  mkdir -p "$dest"; chmod 700 "$dest"; img=$(volume_tool)
+  running=$(docker ps -q --filter "label=com.docker.compose.project=$INST" | tr '\n' ' ')
+  # Whatever happens, what was running runs again.
+  trap '[ -z "$running" ] || docker start $running >/dev/null' EXIT
+  [ -z "$running" ] || { echo "__STEP__ Stopping $INST for a consistent copy"; docker stop $running >/dev/null; }
+  echo "__STEP__ Saving the data volumes"
+  for v in $(project_volumes); do
+    short=${v#"${INST}"_}; echo "saving  $short"
+    ( set -o pipefail; docker run --rm -v "$v:/v:ro" --entrypoint tar "$img" -C /v --numeric-owner -cf - . | gzip > "$dest/vol-$short.tar.gz" )
+    names="$names${names:+,}\"$short\""
+  done
+  cp "$ENVF" "$dest/instance.env"; chmod 600 "$dest/instance.env"; cp docker-compose.yml "$dest/docker-compose.yml"
+  # Written last: a folder with a manifest is a complete backup.
+  printf '{"instance":"%s","eloTag":"%s","savedAt":"%s","bytes":%s,"volumes":[%s]}\n' "$INST" "$(grep -s '^ELO_TAG=' "$ENVF" | cut -d= -f2)" \
+    "$(date -u +%FT%TZ)" "$(cat "$dest"/vol-*.tar.gz | wc -c | tr -d ' ')" "$names" > "$dest/manifest.json"
+  [ -z "$running" ] || { echo "__STEP__ Starting $INST again"; docker start $running >/dev/null; }
+  trap - EXIT
+  echo "backup  $dest"
+}
+# Overwrites this instance with a backup: data and credentials come from the backup, name and ports stay the instance's.
+restore_instance() {
+  local src=$1 img f v short keep
+  { [ -f "$src/manifest.json" ] && [ -f "$src/instance.env" ]; } || { echo "ERROR: $src is not a backup folder"; return 1; }
+  ls "$src"/vol-*.tar.gz >/dev/null 2>&1 || { echo "ERROR: $src holds no data"; return 1; }
+  for f in "$src"/vol-*.tar.gz; do gzip -t "$f" 2>/dev/null || { echo "ERROR: damaged backup file: $f"; return 1; }; done
+  [ -f "$ENVF" ] || { echo "ERROR: instance $INST is not installed (no $ENVF)"; return 1; }
+  img=$(volume_tool)
+  NO_LICENSE=1 make_env >/dev/null
+  echo "__STEP__ Stopping $INST"; docker compose --profile as --profile flows --profile pgadmin down --remove-orphans
+  echo "__STEP__ Restoring the data volumes"
+  for v in $(project_volumes); do
+    [ -f "$src/vol-${v#"${INST}"_}.tar.gz" ] || docker run --rm -v "$v:/v" --entrypoint find "$img" /v -mindepth 1 -delete
+  done
+  for f in "$src"/vol-*.tar.gz; do
+    short=${f##*/vol-}; short=${short%.tar.gz}; v="${INST}_$short"; echo "restore $short"
+    docker volume inspect "$v" >/dev/null 2>&1 || docker volume create --label "com.docker.compose.project=$INST" --label "com.docker.compose.volume=$short" "$v" >/dev/null
+    ( set -o pipefail; gzip -dc "$f" | docker run --rm -i -v "$v:/v" --entrypoint sh "$img" -c 'find /v -mindepth 1 -delete && tar -C /v --numeric-owner -xpf -' )
+  done
+  keep=$(grep -E '^(ELO_INSTANCE|PORT_[A-Z_]+)=' "$ENVF"); cp "$ENVF" "$ENVF.before-restore"
+  { grep -vE '^(ELO_INSTANCE|PORT_[A-Z_]+)=' "$src/instance.env"; printf '%s\n' "$keep"; } > "$ENVF"
+  local port; port=$(grep '^PORT_SERVER=' "$ENVF" | cut -d= -f2)
+  [ -z "$port" ] || sed -i "s#^\(IX_URL_PUBLIC=http://[^:/]*\):[0-9]*#\1:$port#" "$ENVF"
+  [ -z "${ELO_NO_START:-}" ] || return 0
+  # ix-setup and ix-import are left alone: they would write into the restored repository.
+  echo "__STEP__ Starting the restored stack"
+  NO_LICENSE=1 make_env >/dev/null; native_search; sysctl -w vm.max_map_count=262144 >/dev/null
+  docker compose up -d --no-deps $(docker compose config --services | grep -vx -E 'ix-setup|ix-import')
+}
+
 case "$cmd" in
+  backup)  backup_instance "${1:?usage: elo.sh backup <folder>}" ;;
+  restore) restore_instance "${1:?usage: elo.sh restore <folder>}" ;;
   env)     make_env "${1:-}" ;;
   # Local first: an image already in Docker is kept, one in the local cache (backup/<ref>.tar) is loaded, one found in a
   # cache source (CACHE_SOURCES) is copied into the local cache and loaded; only the rest comes from the registry.
@@ -331,5 +395,5 @@ case "$cmd" in
              if [ -n "$why" ]; then bad=$((bad+1)); echo "PROBLEM $c: $why"; docker logs --tail 5 "$c" 2>&1 | sed 's/^/    /'; else echo "ok      $c ($st)"; fi
            done
            [ "$bad" = 0 ] && echo "__RESULT__ ok" || echo "__RESULT__ problems $bad" ;;
-  *) echo "usage: elo.sh env|pull|cache|sources|up|status|stats|stop|start|restart|enable|disable|license|logs|down|delete|diagnose"; exit 2 ;;
+  *) echo "usage: elo.sh env|pull|cache|sources|up|backup|restore|rerun|status|stats|stop|start|restart|enable|disable|license|logs|down|delete|diagnose"; exit 2 ;;
 esac
