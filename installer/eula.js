@@ -24,13 +24,22 @@ async function launchBrowser() {
   }
 }
 
+// Pages of ELO 25 keep polling, so "network idle" may never happen: wait for it only as long as it is worth.
+const settle = page => page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
+const open = async (page, url) => { await page.goto(url, { waitUntil: 'load', timeout: 90000 }); await settle(page); };
+
 async function signIn(page, url, user, pass) {
-  await page.goto(url, { waitUntil: 'networkidle', timeout: 90000 });
+  await open(page, url);
+  // ELO 23 redirects to its sign-in form; ELO 25 to a sign-in app that draws the form a moment later.
+  if (/sign-in|login/i.test(page.url())) await page.waitForSelector('input[type=password]', { timeout: 60000 }).catch(() => {});
   const u = await page.$('input[name=username], input#username');
   const p = await page.$('input[type=password]');
   if (u && p) {
     await u.fill(user); await p.fill(pass);
-    await Promise.all([page.waitForLoadState('networkidle').catch(() => {}), p.press('Enter')]);
+    const form = page.url();
+    await p.press('Enter');
+    await page.waitForURL(now => String(now) !== form, { timeout: 30000 }).catch(() => {});
+    await settle(page);
     await page.waitForTimeout(4000);
   }
   if (/sign-in/.test(page.url())) {
@@ -45,6 +54,8 @@ async function acceptEula({ base, repo, user, pass, screenshot }) {
     const page = await browser.newPage({ viewport: { width: 1400, height: 850 } });
     await signIn(page, `${base}/${repo}/plugin/de.elo.ix.plugin.proxy/ac/`, user, pass);
     let accepted = false;
+    // Anything else than the console or its agreement page (an error page while ELO is still starting) is not "accepted".
+    if (!/\/(ac|administration)\/(ui|[^/]*eula)|eula/i.test(page.url())) throw new Error(`the Admin Console did not open (${new URL(page.url()).pathname}); ELO may still be starting, run the tests again`);
     if (/eula/i.test(page.url())) {
       // The agreement checkbox is the only one on the page (label "I have read … EULA" / "Ich habe … gelesen").
       // PrimeFaces hides the real <input> (0x0 px): the clickable thing is the .ui-chkbox-box next to it.
@@ -53,7 +64,8 @@ async function acceptEula({ base, repo, user, pass, screenshot }) {
       await box.click({ timeout: 15000 });
       const ok = page.locator('button:visible:has-text("OK"), input[type=submit][value="OK"]:visible, a:visible:has-text("OK")').first();
       await ok.waitFor({ state: 'visible', timeout: 10000 }).catch(() => { throw new Error('EULA OK button not found'); });
-      await Promise.all([page.waitForLoadState('networkidle').catch(() => {}), ok.click({ timeout: 15000 })]);
+      await ok.click({ timeout: 15000 });
+      await settle(page);
       await page.waitForTimeout(4000);
       if (/eula/i.test(page.url())) throw new Error('EULA still shown after OK');
       accepted = true;
@@ -67,7 +79,7 @@ async function webClientCheck({ base, repo, user, pass, screenshot }) {
   const browser = await launchBrowser();
   try {
     const page = await browser.newPage({ viewport: { width: 1400, height: 850 } });
-    await page.goto(`${base}/${repo}/plugin/de.elo.ix.plugin.proxy/web/`, { waitUntil: 'networkidle', timeout: 90000 });
+    await open(page, `${base}/${repo}/plugin/de.elo.ix.plugin.proxy/web/`);
     const text = await page.evaluate(() => document.body.innerText || '');
     if (/no licen[cs]e detected/i.test(text)) {
       if (screenshot) await page.screenshot({ path: screenshot });
