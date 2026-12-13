@@ -9,7 +9,7 @@ const net = require('net');
 const x = require('./exec');
 const { inventory, fetchCliSecret } = require('../tools/registry-inventory');
 const { acceptEula, webClientCheck } = require('./eula');
-const { serviceUrls, testUrls, parseArm64, usersAndGroups, serviceVersions, toolCredentials, javaClientApp, arm64Versions, toolPorts, retryOnce, TOOLS, toolScript } = require('./services');
+const { serviceUrls, testUrls, parseArm64, usersAndGroups, serviceVersions, toolCredentials, javaClientApp, arm64Versions, toolPorts, retryOnce, TOOLS, toolScript, originalsOf } = require('./services');
 
 const WANTED_PORT = Number(process.env.ELO_INSTALLER_PORT) || 3200;
 let PORT = WANTED_PORT;
@@ -79,8 +79,8 @@ function cacheDirFrom(raw) {
 }
 app.use('/api', (req, res, next) => reqCtx.run({ cacheDir: cacheDirFrom(req.get('x-cache-dir')) }, next));
 const cacheOverride = () => reqCtx.getStore()?.cacheDir || null;
-const cacheDir = () => cacheOverride() || x.eloDir() + '/backup';
-const cacheEnv = () => cacheOverride() ? `export ELO_CACHE_DIR=${x.shq(cacheOverride())}; ` : '';
+const cacheDir = () => originalsOf(cacheOverride(), fs.existsSync) || x.eloDir() + '/backup';
+const cacheEnv = () => cacheOverride() ? `export ELO_CACHE_DIR=${x.shq(cacheDir())}; ` : '';
 app.use(express.static(path.join(__dirname, 'public')));
 const wrap = fn => async (req, res) => { try { res.json(await fn(req, res)); } catch (e) { res.json({ ok: false, error: e.message }); } };
 

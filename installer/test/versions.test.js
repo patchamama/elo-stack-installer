@@ -65,3 +65,13 @@ test('a failed browser check is tried once more after waiting', async () => {
   await retryOnce(async () => ++calls, 1, pause);
   assert.strictEqual(calls, 1);
 });
+
+test('choosing the folder of the converted images uses the originals next to it', () => {
+  const { originalsOf } = require('../services');
+  const there = d => d === '/disk/Images';
+  assert.strictEqual(originalsOf('/disk/Images_arm64', there), '/disk/Images');
+  assert.strictEqual(originalsOf('/disk/Images/arm64', there), '/disk/Images');
+  assert.strictEqual(originalsOf('/disk/Images', there), '/disk/Images');
+  assert.strictEqual(originalsOf('/disk/Other_arm64', there), '/disk/Other_arm64');   // no originals: kept as chosen
+  assert.strictEqual(originalsOf(null, there), null);
+});

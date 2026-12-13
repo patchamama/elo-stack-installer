@@ -131,4 +131,11 @@ function toolScript(name, action, input = {}, version = '') {
   return `export ${vars}\ndocker compose -f "$ELO_DIR/${tool.file}" ${action === 'up' ? 'up -d --build' : 'down'}`;
 }
 
-module.exports = { TOOLS, toolScript, serviceUrls, testUrls, parseArm64, usersAndGroups, serviceVersions, toolCredentials, javaClientApp, arm64Versions, toolPorts, retryOnce };
+// The converted images live next to the originals ("<cache>_arm64" or "<cache>/arm64"). Chosen as the cache folder they would
+// hide every version, so the originals are used; the converted ones are then found from there.
+function originalsOf(dir, exists) {
+  const m = dir && /^(.+?)(?:_arm64|\/arm64)$/.exec(dir);
+  return m && exists(m[1]) ? m[1] : dir;
+}
+
+module.exports = { originalsOf, TOOLS, toolScript, serviceUrls, testUrls, parseArm64, usersAndGroups, serviceVersions, toolCredentials, javaClientApp, arm64Versions, toolPorts, retryOnce };

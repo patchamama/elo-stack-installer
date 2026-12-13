@@ -106,6 +106,10 @@ operational ~2 min after start; `.pk` license downloaded by `ix-setup`; Index Se
 administrator login OK (EULA on first login). The Web Client is blocked when the license has no Web Client server/user
 licenses (`Missing Webclient Server License`). Memory in use ~10.8 GB.
 
+### New in 0.9.3
+
+- Choosing the `_arm64` folder as the cache folder now uses the originals next to it, so all cached versions are listed.
+
 ### New in 0.9.2
 
 - Fixed (broken since 0.8.0): step 3 lists again which cached versions have arm64 images or can be converted.

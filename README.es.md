@@ -77,6 +77,10 @@ node tools/inventory-md.js inventory.json elo-docker-list.md --readme README.md
 | Web Client | bloqueado si la licencia no incluye licencias de servidor/usuario del Web Client (`Missing Webclient Server License`) |
 | Memoria en uso | ~10,8 GB (search 4,8 GB, tr2 2,2 GB, server 1,5 GB, as 1 GB, flows ~1,3 GB) |
 
+### Novedades en 0.9.3
+
+- Elegir la carpeta `_arm64` como carpeta de caché ahora usa los originales que están al lado, así se listan todas las versiones en caché.
+
 ### Novedades en 0.9.2
 
 - Corregido (roto desde 0.8.0): el paso 3 vuelve a indicar qué versiones de la caché tienen imágenes arm64 o se pueden convertir.
