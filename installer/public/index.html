@@ -1103,6 +1103,7 @@ function accessHtml(st) {
     <div class="row"><input id="cr-user" placeholder="${t('m.user')}" value="Administrator"><input id="cr-pw" type="password" placeholder="${t('a.pw')}"><input id="cr-repo" placeholder="repository" value="repository">
     <button class="btn small primary" onclick="saveCreds()">${t('a.save')}</button></div></div>`;
   return `<div class="card"><div class="row"><b>${t('a.services')}</b> <span class="muted">· ${t('stk.of')} <b>${esc(st.instance || 'elo')}</b></span><button class="btn small right" onclick="testAccess(this)">${t('a.test')}</button></div><table>${Object.entries(st.urls || {}).map(([k, u]) => `<tr><td>${esc(k)}</td><td><a target="_blank" href="${esc(u)}">${esc(u)}</a></td><td class="muted">${esc(st.versions?.[k] || '')}</td><td class="acc-res" data-name="${esc(k)}"></td></tr>`).join('')}</table>
+    <p class="muted">${t('a.setup')} <a href="/api/logs/ix-setup?text=1" target="_blank">IX Setup (log)</a></p>
     <p class="muted">${t('a.remote')}</p></div>
   <div class="card"><div class="row"><b>${t('a.creds')}</b><span class="muted">· ${t('stk.of')} <b>${esc(st.instance || 'elo')}</b></span><button class="btn small right" onclick="togglePw(this)">${t('a.show')}</button></div>
     <table>${Object.entries(st.credentials || {}).map(([k, [u, p]]) => `<tr><td>${esc(k)}</td><td>${esc(u)}</td><td class="pw secret" data-v="${esc(p)}">••••••••</td></tr>`).join('')}</table></div>`;

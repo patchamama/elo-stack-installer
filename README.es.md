@@ -77,6 +77,11 @@ node tools/inventory-md.js inventory.json elo-docker-list.md --readme README.md
 | Web Client | bloqueado si la licencia no incluye licencias de servidor/usuario del Web Client (`Missing Webclient Server License`) |
 | Memoria en uso | ~10,8 GB (search 4,8 GB, tr2 2,2 GB, server 1,5 GB, as 1 GB, flows ~1,3 GB) |
 
+### Novedades en 0.9.4
+
+- ELO 25 ya no toma un archivo de licencia de ELO 23 (se detenía con "Invalid license"); ahora se usa la clave privada subida en el paso de licencia.
+- Lista de accesos: enlace al log de ix-setup. Explorador de búsqueda: lista legible de los ejemplos faltantes.
+
 ### Novedades en 0.9.3
 
 - Elegir la carpeta `_arm64` como carpeta de caché ahora usa los originales que están al lado, así se listan todas las versiones en caché.

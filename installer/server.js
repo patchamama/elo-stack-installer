@@ -700,7 +700,12 @@ app.post('/api/service', wrap(async req => {
   return { ok: true, out: await elo(`${action} ${list.join(' ')}`, {}, 300) };
 }));
 
-app.get('/api/logs/:svc', wrap(async req => ({ ok: true, out: await elo(`logs ${req.params.svc.replace(/[^a-z0-9-]/g, '')} 300`, {}, 120) })));
+app.get('/api/logs/:svc', async (req, res) => {
+  try {
+    const out = await elo(`logs ${req.params.svc.replace(/[^a-z0-9-]/g, '')} ${req.query.text ? 2000 : 300}`, {}, 120);
+    if (req.query.text) res.type('text/plain').send(out); else res.json({ ok: true, out });   // text: opened in a browser tab
+  } catch (e) { res.json({ ok: false, error: e.message }); }
+});
 
 // Free memory of the Linux side: stop Docker containers, release the page cache.
 app.post('/api/memory/free', wrap(async req => {

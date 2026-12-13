@@ -47,6 +47,7 @@
   .actions button, .actions a.btn { padding: 4px 14px; font-size: 13px; }
   a.btn { border: 1px solid var(--line); border-radius: 999px; color: inherit; text-decoration: none; font-weight: 600; }
   #history { margin-top: 6px; } #history summary { cursor: pointer; font-weight: 700; color: var(--muted); margin-bottom: 8px; }
+  .missing summary { cursor: pointer; } .missing ul { list-style: none; padding: 0; margin: 8px 0; columns: 260px; font-size: 13.5px; } .missing li { overflow-wrap: anywhere; break-inside: avoid; }
   dialog { border: 0; border-radius: 22px; padding: 22px; background: var(--card); color: var(--text); width: min(980px, 92vw); max-height: 88vh; box-shadow: 0 24px 70px rgba(0,0,0,.4); }
   dialog::backdrop { background: rgba(10,12,18,.55); backdrop-filter: blur(3px); }
   #view iframe { width: 100%; height: 62vh; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
@@ -333,7 +334,7 @@ async function checkSamples() {
     missing = await Samples.missing(fetcher);
     const total = Samples.SAMPLES.length;
     sampleState(missing.length
-      ? `<span class="bad">${missing.length} of ${total} sample files are not in the repository:</span> ${missing.map((n) => `<span class="tag">${esc(n)}</span>`).join('')}`
+      ? `<details class="missing"><summary class="bad">${missing.length} of ${total} sample files are not in the repository</summary><ul>${missing.map((n) => `<li>${icon(n.split('.').pop())} ${esc(n)}</li>`).join('')}</ul></details>`
       : `<span class="ok">&#10003; All ${total} sample files are in the repository.</span>`);
   } catch (error) { sampleState(`<span class="bad">${esc(error.message)}</span>`); missing = []; }
   $('add-samples').disabled = !missing.length;

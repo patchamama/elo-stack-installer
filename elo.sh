@@ -41,13 +41,20 @@ DEF_PASSWORD=elo
 
 # License: LICENSE_FILE, elo-license.lic, or the ELO private key (*.pk; ELO then fetches the license from
 # license.services.elo.cloud / license.elo.com, which must be reachable).
+# A license text names its product (product=23e): ELO 25 rejects an ELO 23 license ("Invalid license") and the other way round.
+lic_fits() {   # <file> <tag>
+  [ -f "$1" ] || return 1
+  local product major
+  product=$(sed -n 's/^product=\([0-9]*\).*/\1/p' "$1" | head -1); major=$(echo "$2" | sed -n 's/^v\([0-9]*\).*/\1/p')
+  [ -z "$product" ] || [ -z "$major" ] || [ $((product >= 25)) = $((major >= 25)) ]
+}
 license_file() {
   if [ -n "${LICENSE_FILE:-}" ]; then echo "$LICENSE_FILE"; return; fi
-  local tag=${ELO_TAG:-$(grep -s '^ELO_TAG=' "$ENVF" | cut -d= -f2)}
-  # ELO 23 (and older) use their license text (ELO_23*.txt); ELO 25 the private key (*.pk) or a license file
-  case "$tag" in v23*|v21*|v20*) local l; l=$(ls -t ELO_23*.txt 2>/dev/null | head -1); [ -z "$l" ] && [ -f elo-license.lic ] && l=elo-license.lic; echo "$l"; return ;; esac
-  [ -f elo-license.lic ] && { echo elo-license.lic; return; }
-  ls -t ELO_25*.pk 2>/dev/null | head -1
+  local tag=${ELO_TAG:-$(grep -s '^ELO_TAG=' "$ENVF" | cut -d= -f2)} l
+  # ELO 23 (and older) use their license text (ELO_23*.txt); ELO 25 its license file or the private key (*.pk)
+  case "$tag" in v23*|v21*|v20*) l=$(ls -t ELO_23*.txt 2>/dev/null | head -1); [ -z "$l" ] && lic_fits elo-license.lic "$tag" && l=elo-license.lic; echo "$l"; return 0 ;; esac
+  lic_fits elo-license.lic "$tag" && { echo elo-license.lic; return 0; }
+  ls -t ELO_25*.pk uploaded-license.pk 2>/dev/null | head -1
 }
 
 # Apple Silicon: "native" mode runs local arm64 copies of the Java images (installer/convert-arm64.sh) through a compose
@@ -109,7 +116,7 @@ make_env() {
   LIC=$(license_file)
   # NO_LICENSE=1: only the compose configuration is needed (image cache before the license is uploaded)
   if [ -z "${NO_LICENSE:-}" ]; then
-    [ -n "$LIC" ] && [ -f "$LIC" ] || { echo "ERROR: no license: put elo-license.lic (ELO 23: also ELO_23*.txt) or the ELO .pk (ELO 25) into $(pwd)"; exit 1; }
+    [ -n "$LIC" ] && [ -f "$LIC" ] || { echo "ERROR: no license for this ELO version: ELO 23 needs its license text (product=23), ELO 25 its own license file or private key (.pk). Upload it in the License step, or put it into $(pwd)"; exit 1; }
   fi
   if [ ! -f "$ENVF" ] || [ "${1:-}" = --force ]; then
     local svc=${AUTH_SERVICE_PASSWORD:-$DEF_PASSWORD} repo=${REPO:-repository}
