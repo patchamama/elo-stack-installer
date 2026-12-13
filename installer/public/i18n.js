@@ -590,6 +590,9 @@ Object.assign(I18N.es, {
   "b.restoreAsk": "Esto SOBREESCRIBE todos los datos de la instancia {i} con el backup de {from}. Escribe {i} para confirmar:",
   "b.mismatch": "El nombre no coincide: no se cambió nada.",
 });
+Object.assign(I18N.en, { 'i.docxtractor': "DocXtractor Lab (test bench that imports into this ELO; built from GitHub on first use)" });
+Object.assign(I18N.de, { 'i.docxtractor': "DocXtractor Lab (Testumgebung mit Import in dieses ELO; wird beim ersten Mal aus GitHub gebaut)" });
+Object.assign(I18N.es, { 'i.docxtractor': "DocXtractor Lab (banco de pruebas que importa en este ELO; se construye desde GitHub la primera vez)" });
 let LANG = (() => { try { return localStorage.getItem('elo-lang') || 'en'; } catch { return 'en'; } })();
 function t(key, vars) {
   let s = (I18N[LANG] && I18N[LANG][key]) || I18N.en[key] || key;

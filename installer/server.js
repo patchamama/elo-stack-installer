@@ -94,7 +94,9 @@ const parseEnv = txt => Object.fromEntries(String(txt).replace(/\r/g, '').split(
   .map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
 // Host ports of an instance from its env (defaults = the standard ELO ports).
 const portsOf = e => ({ server: +e?.PORT_SERVER || 9090, as: +e?.PORT_AS || 9060, flows: +e?.PORT_FLOWS || 9010,
-  search: +e?.PORT_SEARCH || 9200, searchT: +e?.PORT_SEARCH_T || 9204, pgadmin: +e?.PORT_PGADMIN || 5050 });
+  search: +e?.PORT_SEARCH || 9200, searchT: +e?.PORT_SEARCH_T || 9204, pgadmin: +e?.PORT_PGADMIN || 5050, docxtractor: +e?.PORT_DOCXTRACTOR || 5200 + (+e?.PORT_SERVER || 9090) - 9090 });
+// Ports of the listed links: the lab only when it is enabled.
+const linkPorts = e => ({ ...portsOf(e), docxtractor: /\bdocxtractor\b/.test(e?.COMPOSE_PROFILES || '') ? portsOf(e).docxtractor : 0 });
 
 // Run elo.sh (CRLF-safe copy) with optional environment, for the current (or given) instance.
 const elo = async (args, env = {}, t = 600) => { await x.detect(); return x.sh(
@@ -642,7 +644,7 @@ echo "__MEM__"; free -b | awk '/Mem/ {print $2, $3, $7}'; echo "__DOCKER__"; sys
   return {
     ok: true, installed: !!e, envMissing: !e && containers.length > 0, instance: inst, docker: sect('DOCKER')[0] || 'inactive', memory: { total, used, avail }, containers,
     urls: e ? {
-      ...serviceUrls({ tag: e.ELO_TAG, repo, ports: pt, base, at }),
+      ...serviceUrls({ tag: e.ELO_TAG, repo, ports: linkPorts(e), base, at }),
       'This installer': `http://localhost:${PORT}/`,
     } : {},
     javaClient: e ? { ixUrl: `${base}/${repo}/ix`, user: e.AUTH_ADMIN_USERNAME || 'Administrator',
@@ -660,7 +662,7 @@ app.post('/api/urls/test', wrap(async () => {
   if (!e) throw new Error('no installed stack');
   const base = await baseUrl(e), pt = portsOf(e), tg = x.getMode() === 'ssh' ? x.getTarget() : null;
   const at = p => base.replace(/:\d+$/, ':' + (tg?.portMap?.[p] || p + (tg?.portOffset || 0)));
-  return { ok: true, results: await testUrls(serviceUrls({ tag: e.ELO_TAG, repo: e.REPO || 'repository', ports: pt, base, at }), { host: process.env.ELO_ACCESS_HOST }) };
+  return { ok: true, results: await testUrls(serviceUrls({ tag: e.ELO_TAG, repo: e.REPO || 'repository', ports: linkPorts(e), base, at }), { host: process.env.ELO_ACCESS_HOST }) };
 }));
 app.post('/api/service', wrap(async req => {
   const { action, services } = req.body || {};
@@ -904,7 +906,7 @@ echo "__STEP__ Done"`);
 // ── Optional services (as | flows | pgadmin) ────────────────────────────────
 app.post('/api/optional', wrap(async req => {
   const { name, enable } = req.body || {};
-  if (!['as', 'flows', 'pgadmin'].includes(name)) throw new Error('unknown optional service');
+  if (!['as', 'flows', 'pgadmin', 'docxtractor'].includes(name)) throw new Error('unknown optional service');
   return { ok: true, out: await elo(`${enable ? 'enable' : 'disable'} ${name}`, {}, 900) };
 }));
 
@@ -1386,7 +1388,7 @@ done`, 120);
     PORT_SEARCH: cont.search?.ports['9200'], PORT_SEARCH_T: cont.search?.ports['9204'], PORT_PGADMIN: cont.pgadmin?.ports['80'],
     ELO_TAG: tag(cont.server.image), ELO_SEARCH_TAG: cont.search ? tag(cont.search.image) : undefined,
     REPO: get('IX_APP_PATH') || get('REPO_NAME'), REPO_LANGUAGE: get('REPO_LANGUAGE'), ELO_DISPLAY_NAME: get('ELO_DISPLAY_NAME'), ELO_LICENSE_TYPE: get('ELO_LICENSE_TYPE'),
-    COMPOSE_PROFILES: ['as', 'flows', 'pgadmin'].filter(p => cont[p]).join(','),
+    COMPOSE_PROFILES: ['as', 'flows', 'pgadmin', 'docxtractor'].filter(p => cont[p]).join(','),
     AUTH_ADMIN_USERNAME: get('AUTH_ADMIN_USERNAME'), AUTH_ADMIN_PASSWORD: get('AUTH_ADMIN_PASSWORD'),
     AUTH_SERVICE_USERNAME: get('AUTH_SERVICE_USERNAME'), AUTH_SERVICE_PASSWORD: get('AUTH_SERVICE_PASSWORD'), AUTH_SERVICE_PASSWORD_BCRYPT: get('AUTH_SERVICE_PASSWORD_BCRYPT'),
     DATABASE_USERNAME: get('DATABASE_USERNAME'), DATABASE_PASSWORD: get('DATABASE_PASSWORD'), KEYSTORE_PASSWORD: get('KEYSTORE_PASSWORD'),

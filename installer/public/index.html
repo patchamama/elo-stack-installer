@@ -145,7 +145,7 @@ const store = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const W = { step: 0, done: new Set(), checks: null, inv: null, license: null, prov: null,
   cfg: { ELO_TAG: 'v25-0.30.1', ELO_SEARCH_TAG: 'v25-0.7', REPO: 'repository', ELO_DISPLAY_NAME: '', REPO_LANGUAGE: 'de', ELO_LICENSE_TYPE: '1',
     AUTH_ADMIN_USERNAME: 'Administrator', AUTH_ADMIN_PASSWORD: 'elo', AUTH_SERVICE_USERNAME: 'ELO Service', AUTH_SERVICE_PASSWORD: 'elo',
-    DATABASE_USERNAME: 'elodb', DATABASE_PASSWORD: 'elo', IX_URL_PUBLIC: '', as: true, flows: true, pgadmin: true, fresh: true, eula: true,
+    DATABASE_USERNAME: 'elodb', DATABASE_PASSWORD: 'elo', IX_URL_PUBLIC: '', as: true, flows: true, pgadmin: true, docxtractor: false, fresh: true, eula: true,
     instance: '', wslMemGB: null, wslRestart: true, PORT_SERVER: 9090, PORT_AS: 9060, PORT_FLOWS: 9010, PORT_SEARCH: 9200, PORT_SEARCH_T: 9204, PORT_PGADMIN: 5050 },
   target: 'wsl', vm: { name: 'elo-docker', distro: 'ubuntu', ramGB: 16, cpus: 4, diskGB: 80 } };
 // Administration / containers data is cached and only reloaded with Refresh (or after an action).
@@ -843,7 +843,7 @@ function images() {
   <div class="card grid2">
     <div><label>${t('i.version')}</label><select onchange="W.cfg.ELO_TAG=this.value;applyManifest();availability()">${opt('server', W.cfg.ELO_TAG)}</select></div>
     <div><label>${t('i.search')}</label><select id="i-search" onchange="W.cfg.ELO_SEARCH_TAG=this.value;availability()">${opt('search', W.cfg.ELO_SEARCH_TAG)}</select></div>
-    <div>${chk('as', 'i.as')}${chk('flows', 'i.flows')}${chk('pgadmin', 'i.pgadmin')}</div>
+    <div>${chk('as', 'i.as')}${chk('flows', 'i.flows')}${chk('pgadmin', 'i.pgadmin')}${chk('docxtractor', 'i.docxtractor')}</div>
     <div class="muted" style="grid-column:1/-1">${t('i.legend')}</div>
   </div>
   <div class="card"><div class="row"><b>${t('i.avail')}</b><button class="btn small" onclick="openCache('cache','avail-cache-msg')" title="${esc(t('k.openCache'))}">📂 ${t('k.openCache')}</button><button id="save-cache-btn" class="btn small right" onclick="saveCache()">${t('i.saveCache')}</button></div>
@@ -964,7 +964,7 @@ function install() {
 }
 async function runInstall() {
   const c = W.cfg, body = Object.fromEntries(Object.entries(c).filter(([k]) => /^[A-Z_]+$/.test(k)));
-  body.COMPOSE_PROFILES = [c.as && 'as', c.flows && 'flows', c.pgadmin && 'pgadmin'].filter(Boolean).join(',') || 'none';
+  body.COMPOSE_PROFILES = [c.as && 'as', c.flows && 'flows', c.pgadmin && 'pgadmin', c.docxtractor && 'docxtractor'].filter(Boolean).join(',') || 'none';
   body.ELO_DISPLAY_NAME = c.ELO_DISPLAY_NAME || c.REPO; body.fresh = c.fresh;
   body.instance = c.instance || 'elo'; body.wslMemGB = W.isWindows && ['wsl', 'desktop'].includes(W.target) ? c.wslMemGB : null; body.wslRestart = c.wslRestart;
   // The IX URL follows the instance's server port unless the user typed one.
@@ -1173,7 +1173,7 @@ function renderOptional() {
   const el = $('adm-optional'); if (!el) return;
   const st = CACHE.status, profiles = (st.settings?.COMPOSE_PROFILES || '').split(',');
   el.innerHTML = `    <div class="card"><b>${t('m.optional')}</b><p class="muted" style="margin:4px 0">${t('m.optionalNote')}</p>
-      ${[['as', 'Automation Services'], ['flows', 'ELO Flows (+ worker)'], ['pgadmin', 'pgAdmin (5050)']].map(([id, label]) => { const on = profiles.includes(id);
+      ${[['as', 'Automation Services'], ['flows', 'ELO Flows (+ worker)'], ['pgadmin', 'pgAdmin (5050)'], ['docxtractor', 'DocXtractor Lab']].map(([id, label]) => { const on = profiles.includes(id);
         return `<div class="row" style="margin:6px 0"><span class="dot ${on ? 'ok' : 'idle'}"></span>${label}<button class="btn small right" onclick="optional('${id}', ${!on})">${on ? t('m.off') : t('m.on')}</button></div>`; }).join('')}
       <div style="margin-top:8px"><a class="btn small" target="_blank" href="${esc(st.urls?.pgAdmin || '#')}">${t('m.openPgadmin')}</a></div></div>
 `;

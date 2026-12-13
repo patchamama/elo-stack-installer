@@ -59,3 +59,10 @@ test('the access test tells apart working, login required, missing and unreachab
     assert.deepStrictEqual(r.map(x => [x.name, x.code, x.ok]), [['a', 200, true], ['b', 401, true], ['c', 302, true], ['d', 404, false], ['e', 500, false], ['f', 0, false]]);
   } finally { s.close(); }
 });
+
+test('the DocXtractor Lab link is listed only when the service is enabled', () => {
+  const args = { tag: 'v23-6.6', repo: 'repository', base: 'http://localhost:9290', at: p => `http://localhost:${p}` };
+  const ports = { as: 9260, flows: 9210, search: 9400, pgadmin: 5250 };
+  assert.strictEqual(serviceUrls({ ...args, ports })['DocXtractor Lab'], undefined);
+  assert.strictEqual(serviceUrls({ ...args, ports: { ...ports, docxtractor: 5400 } })['DocXtractor Lab'], 'http://localhost:5400/');
+});

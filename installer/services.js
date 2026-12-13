@@ -18,6 +18,7 @@ function serviceUrls({ tag, repo, ports, base, at }) {
     'Flows': `${at(ports.flows)}/flows/`,
     'Elasticsearch (iSearch)': `${at(ports.search).replace(/^http:/, 'https:')}/_cluster/health`,
     'pgAdmin': `${at(ports.pgadmin)}/`,
+    ...(ports.docxtractor ? { 'DocXtractor Lab': `${at(ports.docxtractor)}/` } : {}),
   };
 }
 

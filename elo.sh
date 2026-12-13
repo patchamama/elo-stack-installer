@@ -11,7 +11,7 @@
 #   elo.sh restore <folder>                 OVERWRITE this instance with a backup (keeps its name and ports)
 #   elo.sh rerun <ix-setup|ix-import>     run a one-shot container again
 #   elo.sh stop|start|restart <service...>   manage single services (server, search, as, flows, tr2, ...)
-#   elo.sh enable|disable <as|flows|pgadmin> optional services (persisted in COMPOSE_PROFILES)
+#   elo.sh enable|disable <as|flows|pgadmin|docxtractor> optional services (persisted in COMPOSE_PROFILES)
 #   elo.sh license [file]  apply a new license (re-runs ix-setup, restarts the server)
 #   elo.sh logs <service> [lines]
 #   elo.sh down [--volumes] stop the stack (--volumes also deletes the repository data)
@@ -94,6 +94,8 @@ EOF
   # The env file may have been edited on Windows: keep it LF-only so sed/compose read clean values.
   if grep -q $'\r' "$ENVF"; then local lf; lf=$(tr -d '\r' < "$ENVF"); printf '%s\n' "$lf" > "$ENVF"; fi
   case "${cmd:-}" in pull|cache) resolve_tags ;; esac
+  # DocXtractor Lab gets its own host port per instance (5200 for the default ports), unless the env file sets one.
+  if ! grep -qs '^PORT_DOCXTRACTOR=' "$ENVF"; then local ps; ps=$(grep -s '^PORT_SERVER=' "$ENVF" | cut -d= -f2); export PORT_DOCXTRACTOR=$((5200 + ${ps:-9090} - 9090)); fi
   # The license goes in verbatim (multi-line); docker compose reads it from the environment.
   if [ -n "$LIC" ] && [ -f "$LIC" ]; then export ELO_LIC; ELO_LIC=$(tr -d '\r' < "$LIC"); echo "license: $LIC"; else export ELO_LIC=none; fi
 }
@@ -272,7 +274,7 @@ restore_instance() {
   [ -f "$ENVF" ] || { echo "ERROR: instance $INST is not installed (no $ENVF)"; return 1; }
   img=$(volume_tool)
   NO_LICENSE=1 make_env >/dev/null
-  echo "__STEP__ Stopping $INST"; docker compose --profile as --profile flows --profile pgadmin down --remove-orphans
+  echo "__STEP__ Stopping $INST"; docker compose --profile as --profile flows --profile pgadmin --profile docxtractor down --remove-orphans
   echo "__STEP__ Restoring the data volumes"
   for v in $(project_volumes); do
     [ -f "$src/vol-${v#"${INST}"_}.tar.gz" ] || docker run --rm -v "$v:/v" --entrypoint find "$img" /v -mindepth 1 -delete
@@ -301,7 +303,7 @@ case "$cmd" in
   # cache source (CACHE_SOURCES) is copied into the local cache and loaded; only the rest comes from the registry.
   # backup/ file name = ref with "/"→"~" and ":"→"@".
   pull)    make_env; mkdir -p "$CACHE"
-           for img in $(docker compose config --images | sort -u); do
+           for img in $(docker compose config --images | grep -v '^elo-local/' | sort -u); do
              if docker image inspect "$img" >/dev/null 2>&1; then echo "local   $img"; continue; fi
              name="$(echo "$img" | tr '/:' '~@').tar"
              if [ -f "$CACHE/$name" ]; then echo "cache   $img (docker load $CACHE/$name)"; docker load -q -i "$CACHE/$name" >/dev/null && continue; fi
@@ -311,13 +313,13 @@ case "$cmd" in
            done ;;
   # Which images of the stack (current .env versions) each cache source has.
   sources) make_env >/dev/null
-           for img in $(docker compose --profile as --profile flows --profile pgadmin config --images | sort -u); do
+           for img in $(docker compose --profile as --profile flows --profile pgadmin --profile docxtractor config --images | grep -v '^elo-local/' | sort -u); do
              name="$(echo "$img" | tr '/:' '~@').tar"; where=$(src_has "$name") || true
              if [ -n "$where" ]; then echo "found   $img  @ $where"; else echo "missing $img"; fi
            done ;;
   # Save the stack's images (current .env versions) into the local cache backup/ (offline install / own repository).
   cache)   NO_LICENSE=1 make_env >/dev/null || { echo "ERROR: could not prepare the configuration"; exit 1; }; mkdir -p "$CACHE"
-           imgs=$(docker compose --profile as --profile flows --profile pgadmin config --images | sort -u); n=$(echo "$imgs" | wc -l); k=0
+           imgs=$(docker compose --profile as --profile flows --profile pgadmin --profile docxtractor config --images | grep -v '^elo-local/' | sort -u); n=$(echo "$imgs" | wc -l); k=0
            for img in $imgs; do
              echo "__PROGRESS__ $k/$n $img"; k=$((k+1))
              tar="$CACHE/$(echo "$img" | tr '/:' '~@').tar"
@@ -353,9 +355,10 @@ case "$cmd" in
   stop|start|restart) make_env >/dev/null; docker compose "$cmd" "$@" ;;
   # One-shot containers (ix-setup, ix-import) run once and exit: create them again to repeat their work.
   rerun)   make_env >/dev/null; docker compose up -d --force-recreate --no-deps "$@" ;;
-  # Optional services by profile (as | flows | pgadmin): enable = add to COMPOSE_PROFILES and start; disable = stop + remove.
+  # Optional services by profile (as | flows | pgadmin | docxtractor): enable = add to COMPOSE_PROFILES and start; disable = stop + remove.
   enable)  make_env >/dev/null; p=$1
            grep -q "^COMPOSE_PROFILES=\(.*,\)\{0,1\}$p\(,.*\)\{0,1\}$" "$ENVF" || set_profile add "$p"
+           [ "$p" != docxtractor ] || docker compose --profile "$p" build "$p"
            docker compose --profile "$p" up -d --no-deps $(docker compose --profile "$p" config --services | grep -x -E "$p|$p-worker" || true) ;;
   disable) make_env >/dev/null; p=$1
            set_profile remove "$p"
@@ -370,8 +373,8 @@ case "$cmd" in
   down)    [ -f "$ENVF" ] || { echo "no $ENVF yet: nothing to remove"; exit 0; }
            if [ "${1:-}" = --volumes ]; then docker compose down -v; else docker compose down; fi ;;
   # Remove the instance for good: containers, data volumes, network, configuration; its images only if nothing else uses them.
-  delete)  imgs=""; [ -f "$ENVF" ] && imgs=$(docker compose --profile as --profile flows --profile pgadmin config --images 2>/dev/null | sort -u || true)
-           if [ -f "$ENVF" ]; then docker compose --profile as --profile flows --profile pgadmin down -v --remove-orphans || true
+  delete)  imgs=""; [ -f "$ENVF" ] && imgs=$(docker compose --profile as --profile flows --profile pgadmin --profile docxtractor config --images 2>/dev/null | sort -u || true)
+           if [ -f "$ENVF" ]; then docker compose --profile as --profile flows --profile pgadmin --profile docxtractor down -v --remove-orphans || true
            else   # no env file (lost): remove by compose project label, then volumes and network
              c=$(docker ps -aq --filter "label=com.docker.compose.project=$INST"); [ -z "$c" ] || docker rm -f -v $c
              v=$(docker volume ls -q --filter "label=com.docker.compose.project=$INST"); [ -z "$v" ] || docker volume rm -f $v
