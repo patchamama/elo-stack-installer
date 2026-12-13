@@ -17,6 +17,12 @@ FROM --platform=linux/arm64 docker.elastic.co/elasticsearch/elasticsearch:$ES AS
 FROM --platform=linux/arm64 cgr.dev/chainguard/wolfi-base
 RUN apk add --no-cache bash coreutils curl gettext openssl unzip procps libstdc++ zlib libzstd1 libgcc fontconfig ttf-dejavu
 COPY --from=elo --chown=1001:0 /opt /opt
+# Every Java of ELO's image is amd64 (ELO 23: openjdk/jre, ELO 25: openjdk/jdk and jre): replace them with the arm64 JDK
+# of Elasticsearch, and add its arm64 native libraries.
+COPY --from=es /usr/share/elasticsearch/jdk/ /opt/java-arm64/
+RUN for d in /opt/openjdk/jdk /opt/openjdk/jre; do if [ -e \$d/bin/java ]; then rm -rf \$d; ln -s /opt/java-arm64 \$d; fi; done
+COPY --from=es /usr/share/elasticsearch/lib/platform/linux-aarch64 /opt/elo/prog/elasticsearch-$ES/lib/platform/linux-aarch64
+COPY --from=es /usr/share/elasticsearch/modules/x-pack-ml/platform/linux-aarch64 /opt/elo/prog/elasticsearch-$ES/modules/x-pack-ml/platform/linux-aarch64
 # ELO's own tools are not in the public Wolfi repository. process_config is a shell script; gonfig and elo-cloud-tools are
 # amd64 binaries, which run under emulation with their own glibc (kept apart from the arm64 libraries).
 COPY --from=elo /usr/sbin/process_config /usr/sbin/process_config

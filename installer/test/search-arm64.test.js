@@ -19,6 +19,10 @@ esac
   execFileSync('bash', [path.join(__dirname, '..', 'search-arm64.sh'), 'src:1', 'out:1'], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}` }, stdio: 'pipe' });
   const file = fs.readFileSync(path.join(dir, 'Dockerfile'), 'utf8');
   assert.match(file, /^RUN for t in gonfig elo-cloud-tools; do .*"\$@".*> \/usr\/sbin\/\$t; chmod 755 \/usr\/sbin\/\$t; done$/m);
+  assert.match(file, /^COPY --from=es \/usr\/share\/elasticsearch\/jdk\/ \/opt\/java-arm64\/$/m);
+  assert.match(file, /^RUN for d in \/opt\/openjdk\/jdk \/opt\/openjdk\/jre; do if \[ -e \$d\/bin\/java \]; then rm -rf \$d; ln -s \/opt\/java-arm64 \$d; fi; done$/m);
+  assert.match(file, /^COPY --from=es \/usr\/share\/elasticsearch\/lib\/platform\/linux-aarch64 \/opt\/elo\/prog\/elasticsearch-8\.16\.1\/lib\/platform\/linux-aarch64$/m);
+  assert.match(file, /^COPY --from=es .*x-pack-ml\/platform\/linux-aarch64 /m);
   assert.match(file, /^ENV PATH="\/usr\/bin"$/m);
   assert.match(file, /^ENTRYPOINT \["\/opt\/entrypoint\.sh"\]$/m);
   fs.rmSync(dir, { recursive: true, force: true });
