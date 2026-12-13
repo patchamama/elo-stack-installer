@@ -77,6 +77,10 @@ node tools/inventory-md.js inventory.json elo-docker-list.md --readme README.md
 | Web Client | bloqueado si la licencia no incluye licencias de servidor/usuario del Web Client (`Missing Webclient Server License`) |
 | Memoria en uso | ~10,8 GB (search 4,8 GB, tr2 2,2 GB, server 1,5 GB, as 1 GB, flows ~1,3 GB) |
 
+### Novedades en 0.9.2
+
+- Corregido (roto desde 0.8.0): el paso 3 vuelve a indicar qué versiones de la caché tienen imágenes arm64 o se pueden convertir.
+
 ### Novedades en 0.9.1
 
 - DocXtractor Lab 0.3.1: en Docker, la conversión directa con ABBYY ahora indica que necesita una máquina Windows con ELO, en vez de fallar por PowerShell.

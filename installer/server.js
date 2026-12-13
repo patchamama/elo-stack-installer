@@ -952,6 +952,34 @@ ${run}
 echo "__STEP__ Done"`);
 }));
 
+// Which cached versions already have native arm64 images, and converting one before installing it.
+async function cachedArm64() {
+  const loc = await localImages(), byTag = {}, refs = new Set([...Object.keys(loc.docker), ...loc.tars.map(t => t.ref)]);
+  for (const ref of refs) { const m = /^registry\.elo\.com\/eck-services\/([^:]+):(v\d+-[\w.-]+)$/.exec(ref); if (m) (byTag[m[2]] ||= {})[m[1]] = m[2]; }
+  const out = await x.sh(`docker images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null | grep '^elo-local/.*-arm64:'; ls ${x.shq(armDir())} 2>/dev/null; true`, 60);
+  const available = new Set();
+  for (const l of out.split('\n').map(s => s.trim())) { const m = /^(?:elo-local\/)?([a-z0-9-]+)-arm64[:_](.+?)(?:\.tar)?$/.exec(l); if (m) available.add(`${m[1]}:${m[2]}`); }
+  // Versions are named after their server image; a manifest tells the tags of the other services.
+  const versions = Object.keys(byTag).filter(tag => byTag[tag].server).sort().map(tag => {
+    let services = byTag[tag];
+    try { const m = JSON.parse(fs.readFileSync(`${cacheDir()}/manifest-${tag}.json`, 'utf8')); services = Object.fromEntries(m.images.map(i => /eck-services\/([^:]+):(.+)$/.exec(i.ref)).filter(Boolean).map(r => [r[1], r[2]])); } catch {}
+    return { tag, services };
+  });
+  return arm64Versions(versions, available);
+}
+app.get('/api/arm64/versions', wrap(async () => (process.arch !== 'arm64' ? { ok: true, supported: false, versions: [] }
+  : { ok: true, supported: true, folder: armDir(), versions: await cachedArm64() })));
+app.post('/api/arm64/version', wrap(async req => {
+  if (process.arch !== 'arm64') throw new Error('arm64 computers only');
+  const v = (await cachedArm64()).find(e => e.tag === req.body?.tag);
+  if (!v) throw new Error('this version is not in the cache');
+  const env = Object.entries(v.services).map(([s, t]) => `ELO_TAG_${s.toUpperCase().replace(/-/g, '_')}=${x.shq(t)}`).join(' ');
+  // A name without installation: only the versions given here are used, no stack is touched.
+  return x.startJob('arm64', `set -e; export ELO_DIR=${x.shq(x.eloDir())} ELO_INSTANCE=armconvert ELO_TAG=${x.shq(v.tag)} ${env}; ${cacheEnv()}E=$(mktemp /tmp/elo-XXXXXX); tr -d '\\r' < "$ELO_DIR/elo.sh" > $E
+echo "__STEP__ Converting ELO ${v.tag} to arm64"; bash $E arm64 convert ${x.shq(armDir())}
+echo "__DONE__"`);
+}));
+
 // ── Tools that run on their own in Docker ────────────────────────────────────
 const inContainer = () => fs.existsSync('/.dockerenv');
 app.get('/api/tool', wrap(async () => {
