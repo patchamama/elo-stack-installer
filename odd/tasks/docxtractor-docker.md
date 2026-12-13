@@ -29,7 +29,17 @@ Publishing (new private repo `elo-textreader`, push to `patchamama/docxtractor-l
 - T9 S10 search page with examples (explorer service) — inline — done (verified in browser)
 - T10 S11 Swagger UI for the IX API (explorer service) — inline — done (spec loads, authorized call 200)
 - T11 S13 lab status panel — inline — done (146 tests; browser)
-- T12 publish after confirmation (elo-textreader repo, push lab) — inline — pending
+- T12 S14 publish lab main + private elo-textreader — inline — done
+- T13 S15,S19 versions column and tool credentials — inline — done
+- T14 S16 CloudBeaver — inline — done (both connections verified)
+- T15 S17 users and groups API test — inline — done (live on elo23, read-only)
+- T16 S18 Java Client button — inline — done; opening from the containerised installer shows the command
+- S14 "publica ahora y sube con commmit + push origin main de docxtractor-lab, también crea, documenta y sube el repo privado elo-textreader."
+- S15 "corrije que al mostrarse esto en el tab de \"Administration\" de ser posible que se muestre la version de cada servicio/app [...] en una columna nueva así para pgAdmin que se ponga de pgAdmin y de postgresql."
+- S16 "¿Existe algo parecido a esto de pgAdmin para MsSQL server en docker que se pueda instalar y usar para acceder a msSQL?"
+- S17 "Agrega al apartado de \"Run API test\" llamada a la api ix de elo para obtener el listado de los usuarios y grupos a que pertenecen como ejemplo."
+- S18 "Tengo en mi mac a \"Java Client\" instalado pero al darle a \"Open local Java Client\" no se abre, revisa por qué."
+- S19 "en la parte de las credenciales debe de ponerse el usuario y contraseña en la sección correspondiente de administracion"
 
 ## Log
 - L1 original request: see S1-S7 (quoted verbatim), plus: "Entonces, sobre la pregunta: - ¿Reconstruir con Java de tu arquitectura? Se puede, y en search ya lo hace solo. En las demás imágenes no lo haría [...], me gustaría que se genere una carpeta nueva..."

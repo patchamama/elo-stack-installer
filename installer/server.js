@@ -9,7 +9,7 @@ const net = require('net');
 const x = require('./exec');
 const { inventory, fetchCliSecret } = require('../tools/registry-inventory');
 const { acceptEula, webClientCheck } = require('./eula');
-const { serviceUrls, testUrls, parseArm64 } = require('./services');
+const { serviceUrls, testUrls, parseArm64, usersAndGroups, serviceVersions, toolCredentials, javaClientApp } = require('./services');
 
 const WANTED_PORT = Number(process.env.ELO_INSTALLER_PORT) || 3200;
 let PORT = WANTED_PORT;
@@ -95,10 +95,12 @@ const parseEnv = txt => Object.fromEntries(String(txt).replace(/\r/g, '').split(
 // Host ports of an instance from its env (defaults = the standard ELO ports).
 const portsOf = e => ({ server: +e?.PORT_SERVER || 9090, as: +e?.PORT_AS || 9060, flows: +e?.PORT_FLOWS || 9010,
   search: +e?.PORT_SEARCH || 9200, searchT: +e?.PORT_SEARCH_T || 9204, pgadmin: +e?.PORT_PGADMIN || 5050, docxtractor: +e?.PORT_DOCXTRACTOR || 5200 + (+e?.PORT_SERVER || 9090) - 9090,
-  explorer: +e?.PORT_EXPLORER || 5100 + (+e?.PORT_SERVER || 9090) - 9090 });
+  explorer: +e?.PORT_EXPLORER || 5100 + (+e?.PORT_SERVER || 9090) - 9090,
+  cloudbeaver: +e?.PORT_CLOUDBEAVER || 5160 + (+e?.PORT_SERVER || 9090) - 9090 });
 // Ports of the listed links: the lab only when it is enabled.
 const linkPorts = e => ({ ...portsOf(e), docxtractor: /\bdocxtractor\b/.test(e?.COMPOSE_PROFILES || '') ? portsOf(e).docxtractor : 0,
-  explorer: /\bexplorer\b/.test(e?.COMPOSE_PROFILES || '') ? portsOf(e).explorer : 0 });
+  explorer: /\bexplorer\b/.test(e?.COMPOSE_PROFILES || '') ? portsOf(e).explorer : 0,
+  cloudbeaver: /\bcloudbeaver\b/.test(e?.COMPOSE_PROFILES || '') ? portsOf(e).cloudbeaver : 0 });
 
 // Run elo.sh (CRLF-safe copy) with optional environment, for the current (or given) instance.
 const elo = async (args, env = {}, t = 600) => { await x.detect(); return x.sh(
@@ -126,6 +128,7 @@ const credsOf = e => ({
   'Tomcat manager': ['admin', e.AUTH_TOMCAT_PASSWORD],
   'Karaf (flows worker)': ['karaf', e.AUTH_KARAF_PASSWORD],
   'Keystore': ['', e.KEYSTORE_PASSWORD],
+  ...toolCredentials(e),
 });
 app.get('/api/stack/credentials', wrap(async req => {
   const inst = instOf(req.query.instance), e = await readEnv(inst);
@@ -596,11 +599,12 @@ app.post('/api/ixtest', wrap(async () => {
   // there (reserved for internal services), so the test covers the status page and an authenticated login.
   const steps = [
     ['Index Server status page', `curl -s -w '\\nHTTP:%{http_code}' '${B}/ix?cmd=status'`],
+    ['IX JSON API: users, groups and memberships (POST /rest/IXServicePortIF/checkoutUsers)', `curl -s -X POST -u '${user}:$P' -H 'Content-Type: application/json' -d '{"ids":null,"checkoutUsersZ":{"bset":"4"},"lockZ":{"bset":"0"}}' '${J}/checkoutUsers'`],
     ['IX JSON API: login (POST /rest/IXServicePortIF/login)', `curl -s -X POST -H 'Content-Type: application/json' -d '{"userName":"${user}","userPwd":"$P","clientComputer":"elo-installer","runAsUser":""}' '${J}/login'`],
   ];
   // Password passed via the environment of the script (never in the returned commands).
   const script = `P=${x.shq(e.AUTH_ADMIN_PASSWORD)}\n` + steps.map(([, c], i) =>
-    `echo "__S${i}__"; t0=$(date +%s%N); out=$(${c.replace('"userPwd":"$P"', `"userPwd":"'"$P"'"`)} 2>&1); echo "$out" | head -c 60000; echo; echo "__T${i}__ $(( ($(date +%s%N)-t0)/1000000 ))"`).join('\n');
+    `echo "__S${i}__"; t0=$(date +%s%N); out=$(${c.replace('"userPwd":"$P"', `"userPwd":"'"$P"'"`).replace(`-u '${user}:$P'`, `-u '${user}:'"$P"`)} 2>&1); echo "$out" | head -c 60000; echo; echo "__T${i}__ $(( ($(date +%s%N)-t0)/1000000 ))"`).join('\n');
   const out = await x.sh(script, 120);
   const text = h => h.replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
   return { ok: true, steps: steps.map(([name, cmd], i) => {
@@ -611,6 +615,13 @@ app.post('/api/ixtest', wrap(async () => {
       const code = (part.match(/HTTP:(\d+)/) || [])[1], t = text(part.replace(/HTTP:\d+$/, ''));
       const ver = (t.match(/(?:Version|version)\s*:?\s*([\d.]{8,})/) || [])[1];
       ok = code === '200'; summary = `HTTP ${code}${/Running/.test(t) ? ' · Running' : ''}${ver ? ' · IX ' + ver : ''}`; raw = t.slice(0, 600);
+    } else if (cmd.includes('/checkoutUsers')) {
+      try {
+        const j = JSON.parse(part), list = usersAndGroups(j.result);
+        ok = !j.exception && Array.isArray(j.result);
+        summary = ok ? `${list.users} users · ${list.groups} groups` : JSON.stringify(j.exception || j).slice(0, 300);
+        raw = ok ? list.text : raw;
+      } catch { ok = false; }
     } else {
       try {
         const j = JSON.parse(part); const r = j.result || {};
@@ -619,16 +630,28 @@ app.post('/api/ixtest', wrap(async () => {
         raw = JSON.stringify({ ...j, result: j.result ? { clientInfo: r.clientInfo, ticketLifetime: r.ticketLifetime, user: { id: r.user?.id, name: r.user?.name, groupList: r.user?.groupList } } : undefined }, null, 1);
       } catch { ok = false; }
     }
-    return { name, ok, ms, curl: cmd.replace('$P', '********'), summary, raw };
+    return { name, ok, ms, curl: cmd.replace('$P', '********'), summary, raw, long: cmd.includes('/checkoutUsers') };
   }) };
 }));
 
 // ── Administration ──────────────────────────────────────────────────────────
+// Versions that the image tags do not tell, read from the running containers and the Index Server.
+function versionProbe(inst) {
+  const c = s => x.shq(`${inst}-${s}`);
+  return [
+    `echo "postgres $(docker exec ${c('postgres')} postgres --version 2>/dev/null | awk '{print $3}')"`,
+    `echo "elasticsearch $(docker exec ${c('search')} sh -c 'ls -d /opt/elo/prog/elasticsearch-*' 2>/dev/null | sed 's/.*-//')"`,
+    `echo "lab $(docker exec ${c('docxtractor')} node -p 'require("/app/package.json").version' 2>/dev/null)"`,
+    `echo "ix $(docker exec ${c('server')} sh -c 'grep -h Implementation-Version /opt/elo/prog/webapps/ix/META-INF/MANIFEST.MF' 2>/dev/null | awk '{print $2}' | tr -d '\\r')"`,
+  ].join('; ');
+}
+
 app.get('/api/status', wrap(async () => {
   const e = await readEnv();
   const inst = curInstance();
   const out = await x.sh(`cd ${x.shq(x.eloDir())} 2>/dev/null; echo "__PS__"; docker ps -a --filter network=${inst}-network --format '{{json .}}' 2>/dev/null
 echo "__STATS__"; docker stats --no-stream --format '{{json .}}' $(docker ps -q --filter network=${inst}-network) 2>/dev/null
+echo "__VER__"; ${versionProbe(inst)}
 echo "__MEM__"; free -b | awk '/Mem/ {print $2, $3, $7}'; echo "__DOCKER__"; systemctl is-active docker 2>/dev/null || (pgrep dockerd >/dev/null && echo active)`, 120);
   const sect = n => (out.split(`__${n}__`)[1] || '').split(/__[A-Z]+__/)[0].split('\n').map(s => s.trim()).filter(Boolean);
   const json = l => { try { return JSON.parse(l); } catch { return null; } };
@@ -645,6 +668,7 @@ echo "__MEM__"; free -b | awk '/Mem/ {print $2, $3, $7}'; echo "__DOCKER__"; sys
   const at = p => base.replace(/:\d+$/, ':' + (tg?.portMap?.[p] || p + (tg?.portOffset || 0)));
   return {
     ok: true, installed: !!e, envMissing: !e && containers.length > 0, instance: inst, docker: sect('DOCKER')[0] || 'inactive', memory: { total, used, avail }, containers,
+    versions: serviceVersions({ containers, probe: sect('VER'), installer: VERSION }),
     urls: e ? {
       ...serviceUrls({ tag: e.ELO_TAG, repo, ports: linkPorts(e), base, at }),
       'This installer': `http://localhost:${PORT}/`,
@@ -925,10 +949,23 @@ ${run}
 echo "__STEP__ Done"`);
 }));
 
+// ── ELO Java Client of this computer ─────────────────────────────────────────
+// Opening a program is only for this computer; in a container nothing is opened, only the command is answered.
+app.post('/api/javaclient/open', (req, res, next) => (fs.existsSync('/.dockerenv') ? next() : terminals.localOnly(req, res, next)), wrap(async () => {
+  const e = await readEnv().catch(() => null), major = /^v(\d+)/.exec(e?.ELO_TAG || '')?.[1];
+  // In a container the client is on the host: on Apple Silicon (arm64 container) the command to run there is shown.
+  if (fs.existsSync('/.dockerenv')) return process.arch === 'arm64' ? { ok: true, command: `open "/Applications/ELOClient ${major || '23'}/ELO.app"` } : { ok: true };
+  if (process.platform !== 'darwin') return { ok: true };
+  const app = javaClientApp(fs.readdirSync('/Applications'), major);
+  if (!app) return { ok: true };
+  await new Promise((done, failed) => require('child_process').execFile('open', [`/Applications/${app}/ELO.app`], err => (err ? failed(err) : done())));
+  return { ok: true, opened: app };
+}));
+
 // ── Optional services (as | flows | pgadmin) ────────────────────────────────
 app.post('/api/optional', wrap(async req => {
   const { name, enable } = req.body || {};
-  if (!['as', 'flows', 'pgadmin', 'docxtractor', 'explorer'].includes(name)) throw new Error('unknown optional service');
+  if (!['as', 'flows', 'pgadmin', 'docxtractor', 'explorer', 'cloudbeaver'].includes(name)) throw new Error('unknown optional service');
   const env = name === 'docxtractor' && enable && req.body.acceptEula === true ? { MSSQL_ACCEPT_EULA: 'Y' } : {};
   return { ok: true, out: await elo(`${enable ? 'enable' : 'disable'} ${name}`, env, 900) };
 }));
@@ -1411,7 +1448,7 @@ done`, 120);
     PORT_SEARCH: cont.search?.ports['9200'], PORT_SEARCH_T: cont.search?.ports['9204'], PORT_PGADMIN: cont.pgadmin?.ports['80'],
     ELO_TAG: tag(cont.server.image), ELO_SEARCH_TAG: cont.search ? tag(cont.search.image) : undefined,
     REPO: get('IX_APP_PATH') || get('REPO_NAME'), REPO_LANGUAGE: get('REPO_LANGUAGE'), ELO_DISPLAY_NAME: get('ELO_DISPLAY_NAME'), ELO_LICENSE_TYPE: get('ELO_LICENSE_TYPE'),
-    COMPOSE_PROFILES: ['as', 'flows', 'pgadmin', 'docxtractor', 'explorer'].filter(p => cont[p]).join(','), MSSQL_ACCEPT_EULA: cont.mssql ? 'Y' : undefined,
+    COMPOSE_PROFILES: ['as', 'flows', 'pgadmin', 'docxtractor', 'explorer', 'cloudbeaver'].filter(p => cont[p]).join(','), MSSQL_ACCEPT_EULA: cont.mssql ? 'Y' : undefined,
     AUTH_ADMIN_USERNAME: get('AUTH_ADMIN_USERNAME'), AUTH_ADMIN_PASSWORD: get('AUTH_ADMIN_PASSWORD'),
     AUTH_SERVICE_USERNAME: get('AUTH_SERVICE_USERNAME'), AUTH_SERVICE_PASSWORD: get('AUTH_SERVICE_PASSWORD'), AUTH_SERVICE_PASSWORD_BCRYPT: get('AUTH_SERVICE_PASSWORD_BCRYPT'),
     DATABASE_USERNAME: get('DATABASE_USERNAME'), DATABASE_PASSWORD: get('DATABASE_PASSWORD'), KEYSTORE_PASSWORD: get('KEYSTORE_PASSWORD'),

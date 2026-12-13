@@ -19,6 +19,7 @@ function serviceUrls({ tag, repo, ports, base, at }) {
     'Elasticsearch (iSearch)': `${at(ports.search).replace(/^http:/, 'https:')}/_cluster/health`,
     'pgAdmin': `${at(ports.pgadmin)}/`,
     ...(ports.docxtractor ? { 'DocXtractor Lab': `${at(ports.docxtractor)}/` } : {}),
+    ...(ports.cloudbeaver ? { 'CloudBeaver': `${at(ports.cloudbeaver)}/` } : {}),
     ...(ports.explorer ? { 'IX API (Swagger)': `${at(ports.explorer)}/`, 'Search explorer': `${at(ports.explorer)}/search/` } : {}),
   };
 }
@@ -44,4 +45,44 @@ function parseArm64(out) {
   return { mode, images };
 }
 
-module.exports = { serviceUrls, testUrls, parseArm64 };
+// IX checkoutUsers result (users and groups, CheckoutUsersC): who belongs to which group. type 0 = group.
+function usersAndGroups(list) {
+  const all = Array.isArray(list) ? list : [];
+  const names = new Map(all.map(u => [u.id, u.name]));
+  const users = all.filter(u => u.type !== 0), groups = all.filter(u => u.type === 0);
+  const line = u => `${u.name} (id ${u.id}): ${(u.groupList || []).map(g => names.get(g) ?? `id ${g}`).join(', ') || '-'}`;
+  return { users: users.length, groups: groups.length, text: ['USERS and their groups', ...users.map(line), '', 'GROUPS and the groups they belong to', ...groups.map(line)].join('\n') };
+}
+
+// Logins of the optional tools that are enabled (SQL Server requires a strong password, so it is not "elo").
+function toolCredentials(env) {
+  const on = p => new RegExp(`\\b${p}\\b`).test(env.COMPOSE_PROFILES || ''), sql = env.MSSQL_SA_PASSWORD || 'Elo-DocX-2026';
+  return { ...(on('docxtractor') ? { 'SQL Server (DocXtractor)': ['sa', sql] } : {}), ...(on('cloudbeaver') ? { 'CloudBeaver': ['cbadmin', sql] } : {}) };
+}
+
+// The "ELOClient <major>" folder in /Applications that matches the stack, else the newest one.
+function javaClientApp(folders, major) {
+  const clients = folders.filter(f => /^ELOClient \d+$/.test(f)).sort();
+  return clients.find(f => f === `ELOClient ${major}`) || clients.pop();
+}
+
+// What runs behind each link: {link name: version text}. containers: [{service, image}], probe: "name value" lines.
+function serviceVersions({ containers, probe = [], installer }) {
+  const tag = service => { const i = containers.find(c => c.service === service)?.image || ''; return /:([^/:]+)$/.exec(i)?.[1] || ''; };
+  const found = Object.fromEntries(probe.map(l => l.trim().split(/\s+/)).filter(p => p.length > 1).map(([k, v]) => [k, v]));
+  const join = (...parts) => parts.filter(p => p[1]).map(([name, v]) => `${name} ${v}`).join(' · ');
+  const elo = join(['ELO', tag('server')]), ix = join(['IX', found.ix], ['ELO', tag('server')]);
+  const es = join(['Elasticsearch', found.elasticsearch], ['iSearch', tag('search')]);
+  const all = {
+    'Web Client': elo, 'Admin Console': elo, 'ELO WF (Web Forms)': elo, 'Index Server status': ix, 'IX URL (Java Client / API)': ix,
+    'Automation Services': join(['AS', tag('as')]), 'Flows': join(['Flows', tag('flows')]), 'Elasticsearch (iSearch)': es,
+    'pgAdmin': join(['pgAdmin', tag('pgadmin')], ['PostgreSQL', found.postgres]),
+    'DocXtractor Lab': join(['Lab', found.lab], ['SQL Server', tag('mssql').replace(/-latest$/, '')]),
+    'IX API (Swagger)': join(['Swagger UI', tag('explorer').replace(/^v/, '')], ['IX', found.ix]), 'Search explorer': es,
+    'CloudBeaver': join(['CloudBeaver', tag('cloudbeaver')]),
+    'This installer': installer ? `v${installer}` : '',
+  };
+  return Object.fromEntries(Object.entries(all).filter(([, v]) => v));
+}
+
+module.exports = { serviceUrls, testUrls, parseArm64, usersAndGroups, serviceVersions, toolCredentials, javaClientApp };

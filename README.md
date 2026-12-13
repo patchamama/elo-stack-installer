@@ -106,6 +106,13 @@ operational ~2 min after start; `.pk` license downloaded by `ix-setup`; Index Se
 administrator login OK (EULA on first login). The Web Client is blocked when the license has no Web Client server/user
 licenses (`Missing Webclient Server License`). Memory in use ~10.8 GB.
 
+### New in 0.6.0
+
+- **Versions** column next to every service link in Administration.
+- **CloudBeaver** (optional): web manager for SQL Server and PostgreSQL with both connections ready (`http://localhost:5160/`, `cbadmin` / `Elo-DocX-2026`).
+- **API test**: users, groups and memberships through the IX API (`checkoutUsers`).
+- **Java Client button**: uses `elodms://`; run natively on macOS, the installer opens the client of the stack's version.
+
 ### New in 0.5.0
 
 - **Explorers** (optional, this computer only): Swagger UI with the whole IX API (`http://localhost:5100/`) and a search page with examples over ELO's index (`/search/`; it ignores ELO permissions). pgAdmin updated to 9.20.

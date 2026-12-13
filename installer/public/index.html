@@ -147,7 +147,7 @@ const store = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 const W = { step: 0, done: new Set(), checks: null, inv: null, license: null, prov: null,
   cfg: { ELO_TAG: 'v25-0.30.1', ELO_SEARCH_TAG: 'v25-0.7', REPO: 'repository', ELO_DISPLAY_NAME: '', REPO_LANGUAGE: 'de', ELO_LICENSE_TYPE: '1',
     AUTH_ADMIN_USERNAME: 'Administrator', AUTH_ADMIN_PASSWORD: 'elo', AUTH_SERVICE_USERNAME: 'ELO Service', AUTH_SERVICE_PASSWORD: 'elo',
-    DATABASE_USERNAME: 'elodb', DATABASE_PASSWORD: 'elo', IX_URL_PUBLIC: '', as: true, flows: true, pgadmin: true, docxtractor: false, explorer: false, fresh: true, eula: true,
+    DATABASE_USERNAME: 'elodb', DATABASE_PASSWORD: 'elo', IX_URL_PUBLIC: '', as: true, flows: true, pgadmin: true, docxtractor: false, explorer: false, cloudbeaver: false, fresh: true, eula: true,
     instance: '', wslMemGB: null, wslRestart: true, PORT_SERVER: 9090, PORT_AS: 9060, PORT_FLOWS: 9010, PORT_SEARCH: 9200, PORT_SEARCH_T: 9204, PORT_PGADMIN: 5050 },
   target: 'wsl', vm: { name: 'elo-docker', distro: 'ubuntu', ramGB: 16, cpus: 4, diskGB: 80 } };
 // Administration / containers data is cached and only reloaded with Refresh (or after an action).
@@ -862,7 +862,7 @@ function images() {
   <div class="card grid2">
     <div><label>${t('i.version')}</label><select onchange="W.cfg.ELO_TAG=this.value;applyManifest();availability()">${opt('server', W.cfg.ELO_TAG)}</select></div>
     <div><label>${t('i.search')}</label><select id="i-search" onchange="W.cfg.ELO_SEARCH_TAG=this.value;availability()">${opt('search', W.cfg.ELO_SEARCH_TAG)}</select></div>
-    <div>${chk('as', 'i.as')}${chk('flows', 'i.flows')}${chk('pgadmin', 'i.pgadmin')}${chk('docxtractor', 'i.docxtractor')}${chk('explorer', 'i.explorer')}</div>
+    <div>${chk('as', 'i.as')}${chk('flows', 'i.flows')}${chk('pgadmin', 'i.pgadmin')}${chk('docxtractor', 'i.docxtractor')}${chk('explorer', 'i.explorer')}${chk('cloudbeaver', 'i.cloudbeaver')}</div>
     <div class="muted" style="grid-column:1/-1">${t('i.legend')}</div>
   </div>
   <div class="card"><div class="row"><b>${t('i.avail')}</b><button class="btn small" onclick="openCache('cache','avail-cache-msg')" title="${esc(t('k.openCache'))}">📂 ${t('k.openCache')}</button><button id="save-cache-btn" class="btn small right" onclick="saveCache()">${t('i.saveCache')}</button></div>
@@ -995,7 +995,7 @@ function install() {
 }
 async function runInstall() {
   const c = W.cfg, body = Object.fromEntries(Object.entries(c).filter(([k]) => /^[A-Z_]+$/.test(k)));
-  body.COMPOSE_PROFILES = [c.as && 'as', c.flows && 'flows', c.pgadmin && 'pgadmin', c.docxtractor && 'docxtractor', c.explorer && 'explorer'].filter(Boolean).join(',') || 'none';
+  body.COMPOSE_PROFILES = [c.as && 'as', c.flows && 'flows', c.pgadmin && 'pgadmin', c.docxtractor && 'docxtractor', c.explorer && 'explorer', c.cloudbeaver && 'cloudbeaver'].filter(Boolean).join(',') || 'none';
   if (c.docxtractor) body.MSSQL_ACCEPT_EULA = 'Y';   // the option's label says it accepts the EULA
   body.ELO_DISPLAY_NAME = c.ELO_DISPLAY_NAME || c.REPO; body.fresh = c.fresh;
   body.instance = c.instance || 'elo'; body.wslMemGB = W.isWindows && ['wsl', 'desktop'].includes(W.target) ? c.wslMemGB : null; body.wslRestart = c.wslRestart;
@@ -1051,7 +1051,7 @@ async function ixTest(el) {
   if (!r.ok) { el.innerHTML = `<b>${t('x.title')}</b> <span class="tbad">${esc(r.error)}</span>`; return; }
   el.innerHTML = `<div class="row"><b>${t('x.title')}</b><span class="muted">${t('x.note')}</span><button class="btn small right" onclick="ixTest(this.closest('.card'))">${t('x.run')}</button></div>` +
     r.steps.map(s => `<div class="check wide"><span class="dot ${s.ok ? 'ok' : 'bad'}"></span><div><b>${esc(s.name)}</b> <span class="muted">${s.ms} ms</span>
-      <div class="muted">${esc(s.summary)}</div><pre class="log" style="margin-top:6px;max-height:110px">$ ${esc(s.curl)}${s.raw && s.raw !== s.summary ? '\n' + esc(s.raw.slice(0, 600)) : ''}</pre></div></div>`).join('');
+      <div class="muted">${esc(s.summary)}</div><pre class="log" style="margin-top:6px;max-height:${s.long ? 320 : 110}px">$ ${esc(s.curl)}${s.raw && s.raw !== s.summary ? '\n' + esc(s.raw.slice(0, s.long ? 8000 : 600)) : ''}</pre></div></div>`).join('');
 }
 
 // ── 9 Access ─────────────────────────────────────────────────────────────────
@@ -1081,7 +1081,7 @@ function accessHtml(st) {
   if (st.envMissing) return `<div class="card"><b>${t('a.creds')}</b><p class="tbad" style="margin:6px 0">${t('a.noenv')}</p>
     <div class="row"><input id="cr-user" placeholder="${t('m.user')}" value="Administrator"><input id="cr-pw" type="password" placeholder="${t('a.pw')}"><input id="cr-repo" placeholder="repository" value="repository">
     <button class="btn small primary" onclick="saveCreds()">${t('a.save')}</button></div></div>`;
-  return `<div class="card"><div class="row"><b>${t('a.services')}</b> <span class="muted">· ${t('stk.of')} <b>${esc(st.instance || 'elo')}</b></span><button class="btn small right" onclick="testAccess(this)">${t('a.test')}</button></div><table>${Object.entries(st.urls || {}).map(([k, u]) => `<tr><td>${esc(k)}</td><td><a target="_blank" href="${esc(u)}">${esc(u)}</a></td><td class="acc-res" data-name="${esc(k)}"></td></tr>`).join('')}</table>
+  return `<div class="card"><div class="row"><b>${t('a.services')}</b> <span class="muted">· ${t('stk.of')} <b>${esc(st.instance || 'elo')}</b></span><button class="btn small right" onclick="testAccess(this)">${t('a.test')}</button></div><table>${Object.entries(st.urls || {}).map(([k, u]) => `<tr><td>${esc(k)}</td><td><a target="_blank" href="${esc(u)}">${esc(u)}</a></td><td class="muted">${esc(st.versions?.[k] || '')}</td><td class="acc-res" data-name="${esc(k)}"></td></tr>`).join('')}</table>
     <p class="muted">${t('a.remote')}</p></div>
   <div class="card"><div class="row"><b>${t('a.creds')}</b><span class="muted">· ${t('stk.of')} <b>${esc(st.instance || 'elo')}</b></span><button class="btn small right" onclick="togglePw(this)">${t('a.show')}</button></div>
     <table>${Object.entries(st.credentials || {}).map(([k, [u, p]]) => `<tr><td>${esc(k)}</td><td>${esc(u)}</td><td class="pw secret" data-v="${esc(p)}">••••••••</td></tr>`).join('')}</table></div>`;
@@ -1171,7 +1171,7 @@ async function renderAdmin(reload) {
   ${st.javaClient ? `<div class="card"><b>${t('m.java')}</b><p class="muted" style="margin:4px 0">${esc(st.javaClient.note)}</p>
     <div class="row"><code>${esc(st.javaClient.ixUrl)}</code><button class="btn small" onclick="navigator.clipboard.writeText('${esc(st.javaClient.ixUrl)}')">${t('m.copyIx')}</button>
     <span class="muted">${t('m.user')}: ${esc(st.javaClient.user)}</span>
-      <button class="btn small primary" title="dms://&lt;guid&gt;" onclick="openJavaClient()">${t('jc.open')}</button></div><p class="muted" style="margin:4px 0 0">${t('jc.note')}</p></div>` : ''}
+      <button class="btn small primary" title="elodms://&lt;guid&gt;" onclick="openJavaClient()">${t('jc.open')}</button></div><p class="muted" style="margin:4px 0 0">${t('jc.note')}</p></div>` : ''}
   <div class="grid2">
     <div id="adm-optional"></div>
     <div class="card"><b>${t('m.license')}</b><p class="muted" style="margin:4px 0">${t('m.licenseNote')}</p>
@@ -1226,7 +1226,7 @@ function renderOptional() {
   const el = $('adm-optional'); if (!el) return;
   const st = CACHE.status, profiles = (st.settings?.COMPOSE_PROFILES || '').split(',');
   el.innerHTML = `    <div class="card"><b>${t('m.optional')}</b><p class="muted" style="margin:4px 0">${t('m.optionalNote')}</p>
-      ${[['as', 'Automation Services'], ['flows', 'ELO Flows (+ worker)'], ['pgadmin', 'pgAdmin (5050)'], ['docxtractor', 'DocXtractor Lab'], ['explorer', 'Explorers (IX API + search)']].map(([id, label]) => { const on = profiles.includes(id);
+      ${[['as', 'Automation Services'], ['flows', 'ELO Flows (+ worker)'], ['pgadmin', 'pgAdmin (5050)'], ['docxtractor', 'DocXtractor Lab'], ['explorer', 'Explorers (IX API + search)'], ['cloudbeaver', 'CloudBeaver (SQL Server + PostgreSQL)']].map(([id, label]) => { const on = profiles.includes(id);
         return `<div class="row" style="margin:6px 0"><span class="dot ${on ? 'ok' : 'idle'}"></span>${label}<button class="btn small right" onclick="optional('${id}', ${!on})">${on ? t('m.off') : t('m.on')}</button></div>`; }).join('')}
       <div style="margin-top:8px"><a class="btn small" target="_blank" href="${esc(st.urls?.pgAdmin || '#')}">${t('m.openPgadmin')}</a></div></div>
 `;
@@ -1509,8 +1509,15 @@ async function wslMem() {
   $('wsl-confirm').innerHTML = `<span class="tok">✓ ${t(r.restarted ? 'wsl.memApplied' : 'wsl.memSaved', { gb: r.limitGB })}</span>`;
   if (r.restarted) renderInstallations(true);
 }
-// dms:// is the protocol of the local ELO Java Client; any GUID makes it start.
-function openJavaClient() { const g = (crypto.randomUUID ? crypto.randomUUID() : '00000000-0000-4000-8000-000000000000').toUpperCase(); window.location.href = 'dms://' + g; }
+// The server opens the installed Java Client where it can (macOS, run outside a container). Otherwise the link
+// elodms://<guid> is used, the protocol the client registers where it registers one.
+async function openJavaClient() {
+  const r = await api('/javaclient/open', {});
+  if (r.ok && r.opened) return;
+  if (r.ok && r.command) { prompt(t('jc.manual'), r.command); return; }
+  const g = (crypto.randomUUID ? crypto.randomUUID() : '00000000-0000-4000-8000-000000000000').toUpperCase(); // The Windows client keeps the dms:// link this installer has always used there.
+  window.location.href = (navigator.platform.startsWith('Win') ? 'dms://' : 'elodms://') + g;
+}
 async function memWslOff() {
   if (!confirm(t('wsl.confirm'))) return;
   const m = $('mem-wsl-msg'); m.textContent = t('m.working');

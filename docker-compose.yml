@@ -224,7 +224,41 @@ services:
       - ./explorer/search.html:/opt/explorer/search.html:ro
       - certificates-search:/certs:ro
 
+  # CloudBeaver (profile "cloudbeaver"): web database manager, the pgAdmin of SQL Server. It opens PostgreSQL (ELO) and
+  # SQL Server (DocXtractor) with both connections already defined. Login: cbadmin / the SQL Server password.
+  cloudbeaver:
+    image: dbeaver/cloudbeaver:26.3.0
+    container_name: ${ELO_INSTANCE:-elo}-cloudbeaver
+    restart: unless-stopped
+    profiles: [cloudbeaver]
+    ports: ["127.0.0.1:${PORT_CLOUDBEAVER:-5160}:8978"]
+    environment:
+      CLOUDBEAVER_APP_ANONYMOUS_ACCESS_ENABLED: "false"
+      CB_SERVER_NAME: ELO databases
+      CB_SERVER_URL: http://localhost:${PORT_CLOUDBEAVER:-5160}
+      CB_ADMIN_NAME: cbadmin
+      CB_ADMIN_PASSWORD: ${MSSQL_SA_PASSWORD:-Elo-DocX-2026}
+      ELO_DB_USER: ${DATABASE_USERNAME}
+      ELO_DB_PASSWORD: ${DATABASE_PASSWORD}
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-Elo-DocX-2026}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        cat > conf/initial-data-sources.conf <<JSON
+        {"folders":{},"connections":{
+          "elo-postgres":{"provider":"postgresql","driver":"postgres-jdbc","name":"ELO (PostgreSQL)","save-password":true,
+            "configuration":{"host":"postgres","port":"5432","database":"postgres","user":"$$ELO_DB_USER","password":"$$ELO_DB_PASSWORD","auth-model":"native"}},
+          "docx-mssql":{"provider":"sqlserver","driver":"microsoft","name":"DocXtractor (SQL Server)","save-password":true,
+            "configuration":{"host":"mssql","port":"1433","database":"master","user":"sa","password":"$$MSSQL_SA_PASSWORD","auth-model":"native",
+              "properties":{"trustServerCertificate":"true"}}}}}
+        JSON
+        exec ./launch-product.sh
+    volumes:
+      - data-cloudbeaver:/opt/cloudbeaver/workspace
+
 volumes:
+  data-cloudbeaver:
   data-docxtractor:
   data-mssql:
   repository-system:

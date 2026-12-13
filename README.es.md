@@ -77,6 +77,13 @@ node tools/inventory-md.js inventory.json elo-docker-list.md --readme README.md
 | Web Client | bloqueado si la licencia no incluye licencias de servidor/usuario del Web Client (`Missing Webclient Server License`) |
 | Memoria en uso | ~10,8 GB (search 4,8 GB, tr2 2,2 GB, server 1,5 GB, as 1 GB, flows ~1,3 GB) |
 
+### Novedades en 0.6.0
+
+- Columna de **versiones** junto a cada enlace de servicio en Administración.
+- **CloudBeaver** (opcional): administrador web de SQL Server y PostgreSQL con las dos conexiones listas (`http://localhost:5160/`, `cbadmin` / `Elo-DocX-2026`).
+- **Prueba de API**: usuarios, grupos y pertenencias por la API IX (`checkoutUsers`).
+- **Botón del Java Client**: usa `elodms://`; ejecutado en nativo en macOS, el instalador abre el cliente de la versión del stack.
+
 ### Novedades en 0.5.0
 
 - **Exploradores** (opcional, solo este equipo): Swagger UI con toda la API IX (`http://localhost:5100/`) y una página de búsqueda con ejemplos sobre el índice de ELO (`/search/`; ignora los permisos de ELO). pgAdmin actualizado a 9.20.
