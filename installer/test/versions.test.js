@@ -51,3 +51,16 @@ test('the ports of the optional tools move with the server port', () => {
   assert.deepStrictEqual(toolPorts('as,docxtractor,explorer,cloudbeaver', 9290), { DocXtractor: 5400, 'SQL Server': 1633, Explorer: 5300, CloudBeaver: 5360 });
   assert.deepStrictEqual(toolPorts('as,flows', 9090), {});
 });
+
+test('a failed browser check is tried once more after waiting', async () => {
+  const { retryOnce } = require('../services');
+  let calls = 0; const waits = [];
+  const pause = async ms => { waits.push(ms); };
+  assert.strictEqual(await retryOnce(async () => { if (!calls++) throw new Error('browser closed'); return 'ok'; }, 60000, pause), 'ok');
+  assert.deepStrictEqual([calls, waits], [2, [60000]]);
+  await assert.rejects(retryOnce(async () => { calls++; throw new Error('still down'); }, 1, pause), /still down/);
+  assert.strictEqual(calls, 4);
+  calls = 0;
+  await retryOnce(async () => ++calls, 1, pause);
+  assert.strictEqual(calls, 1);
+});

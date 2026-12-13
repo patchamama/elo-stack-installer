@@ -77,6 +77,12 @@ node tools/inventory-md.js inventory.json elo-docker-list.md --readme README.md
 | Web Client | bloqueado si la licencia no incluye licencias de servidor/usuario del Web Client (`Missing Webclient Server License`) |
 | Memoria en uso | ~10,8 GB (search 4,8 GB, tr2 2,2 GB, server 1,5 GB, as 1 GB, flows ~1,3 GB) |
 
+### Novedades en 0.7.0
+
+- **Explorador de búsqueda:** archiva 16 documentos de ejemplo (facturas XML y texto, contratos, pedido, correo, CSV, acta) o tus propios archivos en la carpeta `ELO Explorer samples`, y muestra cuáles faltan. Nuevo diseño y más consultas de ejemplo.
+- **CloudBeaver** abre sin iniciar sesión (solo este equipo).
+- Las **pruebas de acceso** que fallan se repiten una vez al minuto.
+
 ### Novedades en 0.6.1
 
 - **Apple Silicon:** las imágenes arm64 guardadas en `<carpeta de caché>_arm64` (o `<caché>/arm64`, o `ELO_ARM64_DIR`) se cargan en vez de construirse. El conversor usa la misma versión mayor de Java que la imagen de ELO.

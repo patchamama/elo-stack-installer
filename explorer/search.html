@@ -5,47 +5,66 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ELO search explorer</title>
 <style>
-  :root { --orange: #ee7203; --bg: #f4f5f7; --card: #fff; --text: #222; --muted: #667; --line: #dde; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #16181d; --card: #20232a; --text: #e8e8ea; --muted: #9aa; --line: #333845; } }
-  body { margin: 0; font: 14px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--text); }
-  header { background: var(--orange); color: #fff; padding: 12px 24px; display: flex; gap: 20px; align-items: baseline; }
-  header h1 { margin: 0; font-size: 18px; } header a { color: #fff; }
-  main { max-width: 1100px; margin: 0 auto; padding: 18px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin-bottom: 14px; }
-  .row { display: flex; gap: 8px; flex-wrap: wrap; }
-  input, textarea, button { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; }
-  input { flex: 1; min-width: 240px; } textarea { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; min-height: 160px; }
-  button { cursor: pointer; } button.primary { background: var(--orange); border-color: var(--orange); color: #fff; }
-  .muted { color: var(--muted); } em { background: #ffd88a; color: #222; font-style: normal; }
-  .hit h3 { margin: 0 0 4px; font-size: 15px; } .tag { border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; font-size: 12px; margin-right: 4px; }
+  :root { --orange: #ee7203; --bg: #f3f4f8; --card: #fff; --text: #1f2430; --muted: #69718a; --line: #e4e6ef; --shadow: 0 6px 24px rgba(31,36,48,.07); }
+  @media (prefers-color-scheme: dark) { :root { --bg: #14161c; --card: #1d2029; --text: #eceef4; --muted: #9aa1b8; --line: #2e3342; --shadow: 0 6px 24px rgba(0,0,0,.35); } }
+  body { margin: 0; font: 15px/1.55 ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  header { background: linear-gradient(115deg, #ee7203, #f79a2b 55%, #e2475f); color: #fff; padding: 22px 28px; display: flex; gap: 20px; align-items: baseline; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 24px; letter-spacing: -.3px; } header a { color: #fff; font-weight: 600; margin-left: auto; }
+  main { max-width: 1120px; margin: 0 auto; padding: 22px 18px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 20px; margin-bottom: 18px; box-shadow: var(--shadow); }
+  .card h2 { margin: 0 0 6px; font-size: 17px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  input, textarea, button { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 9px 16px; }
+  input#q { flex: 1; min-width: 240px; padding: 12px 20px; font-size: 16px; } input#q:focus { outline: 3px solid rgba(238,114,3,.3); border-color: var(--orange); }
+  textarea { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; min-height: 160px; border-radius: 14px; }
+  button { cursor: pointer; font-weight: 600; transition: transform .12s, filter .12s; } button:hover { transform: translateY(-1px); filter: brightness(1.06); }
+  button:disabled { opacity: .5; cursor: default; transform: none; }
+  button.primary { background: var(--orange); border-color: var(--orange); color: #fff; }
+  button.green { background: #1f9d6b; border-color: #1f9d6b; color: #fff; } button.blue { background: #3566e0; border-color: #3566e0; color: #fff; }
+  .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; margin-top: 14px; }
+  .group { border-radius: 18px; padding: 14px; background: color-mix(in srgb, var(--hue) 11%, transparent); border: 1px solid color-mix(in srgb, var(--hue) 30%, transparent); }
+  .group b { display: block; margin-bottom: 8px; color: var(--hue); }
+  .group button { display: block; width: 100%; text-align: left; margin-top: 7px; border-radius: 12px; border-color: transparent; background: var(--card); }
+  .group button code { display: block; font-size: 12px; font-weight: 400; color: var(--muted); overflow-wrap: anywhere; }
+  details summary { cursor: pointer; font-weight: 600; }
+  .muted { color: var(--muted); } em { background: #ffd88a; color: #222; font-style: normal; border-radius: 4px; padding: 0 2px; }
+  .ok { color: #1f9d6b; } .bad { color: #d33f55; }
+  .hit h3 { margin: 0 0 6px; font-size: 16px; } .tag { display: inline-block; background: color-mix(in srgb, #3566e0 12%, transparent); border-radius: 999px; padding: 2px 11px; font-size: 12px; margin: 0 4px 4px 0; }
   pre { white-space: pre-wrap; word-break: break-word; margin: 8px 0 0; }
 </style>
 </head>
 <body>
-<header><h1>ELO search explorer</h1><a href="/">IX API (Swagger)</a></header>
+<header><h1>ELO search explorer</h1><span>Search what is filed in the repository</span><a href="/">IX API (Swagger) &rarr;</a></header>
 <main>
   <div class="card">
+    <h2>1 &middot; Test documents</h2>
+    <p class="muted" style="margin:0 0 12px">Filed into the folder <b>ELO Explorer samples</b> of this repository: invoices (XML plus a text copy), contracts, an order, a delivery note, an e-mail, a CSV and minutes. ELO needs a few minutes to index their content.</p>
+    <div id="sample-state" class="muted">Checking the repository&hellip;</div>
+    <div class="row" style="margin-top:12px">
+      <button class="green" id="add-samples" disabled>Add the missing sample files</button>
+      <button class="blue" id="pick">Upload my own files&hellip;</button><input type="file" id="files" multiple hidden>
+    </div>
+  </div>
+  <div class="card">
+    <h2>2 &middot; Search</h2>
     <form id="form" class="row"><input id="q" placeholder="Words, &quot;a phrase&quot;, or FIELD:value (query string syntax)" autofocus><button class="primary">Search</button></form>
     <p class="muted">Searches ELO's iSearch index: names, document content (OCR / full text) and form fields. Test tool: it ignores ELO permissions.</p>
-    <b>Examples</b><div id="examples" class="row" style="margin-top:6px"></div>
+    <div id="examples" class="groups"></div>
   </div>
-  <details class="card"><summary>Elasticsearch request (editable)</summary><textarea id="body" spellcheck="false"></textarea><div class="row"><button id="run">Run this request</button><button id="fields">List index fields</button></div></details>
+  <details class="card"><summary>Elasticsearch request (editable)</summary><textarea id="body" spellcheck="false"></textarea><div class="row"><button class="blue" id="run">Run this request</button><button id="fields">List index fields</button></div></details>
   <div id="out"></div>
 </main>
+<script src="samples.js"></script>
 <script>
 const EXAMPLES = [
-  ['Word in names and content', 'Computerblitz'],
-  ['Exact phrase', '"Zahlbar bis"'],
-  ['Two words, both required', 'Monitor AND Tastatur'],
-  ['Words that start with…', 'Rech*'],
-  ['Spelling mistake allowed', 'Computerblits~1'],
-  ['Only document content', 'summary_none:IBAN'],
-  ['Only names', 'title_none:LAB'],
-  ['Documents of one form', 'sord_maskName:Beleg'],
-  ['Invoice number (code)', 'LINE_ACCOUNTING_NUMBER:CB-2026*'],
-  ['Vendor VAT number', 'LINE_VENDOR_VAT_ID_NO:DE654987321'],
-  ['Form field by value', 'LINE_DX_STATUS:Done'],
-  ['Changed in the last day', 'version_lastupdate:* AND sord_tstamp:[now-1d TO *]'],
+  ['#ee7203', 'The sample documents', [['Everything about Computerblitz', 'Computerblitz'], ['Contracts and their termination', 'contract* AND terminat*'],
+    ['The notice period e-mail', '"notice period"'], ['Project Quetzal', 'Quetzal'], ['XML invoices by name', 'title_none:invoice*'], ['An IBAN in the content', 'DE02120300000000202051']]],
+  ['#3566e0', 'Words and phrases', [['Exact phrase', '"three months notice"'], ['Words close to each other', '"payment days"~5'], ['Both words required', 'Monitor AND Tastatur'],
+    ['Either word', 'invoice OR Rechnung'], ['One without the other', 'Computerblitz NOT Gutschrift'], ['More weight for one word', 'contract^3 Nimbus']]],
+  ['#1f9d6b', 'Patterns', [['Words that start with\u2026', 'Rech*'], ['One unknown letter', 'Keller OR Ke?ler'], ['Spelling mistake allowed', 'Computerblits~1'],
+    ['Regular expression (order number)', 'summary_none:/[0-9]{4}/'], ['Range of names', 'title_none:[a TO c]'], ['Has a form field', '_exists_:LINE_ACCOUNTING_NUMBER']]],
+  ['#8b4fd6', 'ELO fields (form fields need documents with that form)', [['Only document content', 'summary_none:IBAN'], ['Only names', 'title_none:contract*'], ['Documents of one form', 'sord_maskName:Beleg'],
+    ['Invoice number (code)', 'LINE_ACCOUNTING_NUMBER:CB-2026*'], ['Form field by value', 'LINE_DX_STATUS:Done'], ['Filed in the last day', 'sord_tstamp:[now-1d TO *]']]],
 ];
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -106,11 +125,50 @@ $('fields').onclick = async () => {
   const names = [...new Set(Object.values(mapping).flatMap((i) => Object.entries(i.mappings?.properties ?? {}).map(([k, v]) => `${k} (${v.type})`)))].sort();
   $('out').innerHTML = `<div class="card"><pre>${esc(names.join('\n'))}</pre></div>`;
 };
-for (const [label, query] of EXAMPLES) {
-  const button = document.createElement('button');
-  button.textContent = label; button.title = query; button.onclick = () => search(query);
-  $('examples').append(button);
+for (const [hue, title, list] of EXAMPLES) {
+  const group = document.createElement('div');
+  group.className = 'group'; group.style.setProperty('--hue', hue);
+  group.innerHTML = `<b>${esc(title)}</b>`;
+  for (const [label, query] of list) {
+    const button = document.createElement('button');
+    button.innerHTML = `${esc(label)}<code>${esc(query)}</code>`; button.onclick = () => { search(query); $('out').scrollIntoView({ behavior: 'smooth' }); };
+    group.append(button);
+  }
+  $('examples').append(group);
 }
+
+// Test documents: what is missing in the repository, adding it, and uploading own files.
+const sampleState = (html) => { $('sample-state').innerHTML = html; };
+let missing = [];
+async function checkSamples() {
+  try {
+    missing = await Samples.missing(fetch.bind(window));
+    const total = Samples.SAMPLES.length;
+    sampleState(missing.length
+      ? `<span class="bad">${missing.length} of ${total} sample files are not in the repository:</span> ${missing.map((n) => `<span class="tag">${esc(n)}</span>`).join('')}`
+      : `<span class="ok">&#10003; All ${total} sample files are in the repository.</span>`);
+  } catch (error) { sampleState(`<span class="bad">${esc(error.message)}</span>`); missing = []; }
+  $('add-samples').disabled = !missing.length;
+}
+async function fileAll(files) {
+  $('add-samples').disabled = $('pick').disabled = true;
+  const failed = [];
+  try {
+    const parent = await Samples.folder(fetch.bind(window));
+    for (const [i, file] of files.entries()) {
+      sampleState(`Filing ${i + 1} of ${files.length}: <b>${esc(file.name)}</b>&hellip;`);
+      try { await Samples.upload(fetch.bind(window), parent, file.name, file.content); }
+      catch (error) { failed.push(`${file.name}: ${error.message}`); }
+    }
+  } catch (error) { failed.push(error.message); }
+  $('pick').disabled = false;
+  await checkSamples();
+  $('sample-state').innerHTML += `<div class="${failed.length ? 'bad' : 'ok'}">${failed.length ? failed.map(esc).join('<br>') : `${files.length} file(s) filed. Search results appear once ELO has indexed them.`}</div>`;
+}
+$('add-samples').onclick = () => fileAll(Samples.SAMPLES.filter((s) => missing.includes(s.name)));
+$('pick').onclick = () => $('files').click();
+$('files').onchange = () => { const list = [...$('files').files].map((f) => ({ name: f.name, content: f })); $('files').value = ''; if (list.length) fileAll(list); };
+checkSamples();
 $('body').value = JSON.stringify(request('Computerblitz'), null, 2);
 </script>
 </body>

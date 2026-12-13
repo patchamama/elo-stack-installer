@@ -9,7 +9,7 @@ const net = require('net');
 const x = require('./exec');
 const { inventory, fetchCliSecret } = require('../tools/registry-inventory');
 const { acceptEula, webClientCheck } = require('./eula');
-const { serviceUrls, testUrls, parseArm64, usersAndGroups, serviceVersions, toolCredentials, javaClientApp, arm64Versions, toolPorts } = require('./services');
+const { serviceUrls, testUrls, parseArm64, usersAndGroups, serviceVersions, toolCredentials, javaClientApp, arm64Versions, toolPorts, retryOnce } = require('./services');
 
 const WANTED_PORT = Number(process.env.ELO_INSTALLER_PORT) || 3200;
 let PORT = WANTED_PORT;
@@ -582,11 +582,11 @@ app.get('/api/jobs/:id/stream', (req, res) => {
 const manualAccess = (e, tail) => ({ url: `http://localhost:${portsOf(e).server}/${e.REPO}/plugin/de.elo.ix.plugin.proxy/${tail}`,
   user: e.AUTH_ADMIN_USERNAME || 'Administrator', password: e.AUTH_ADMIN_PASSWORD });
 app.post('/api/eula', async (_req, res) => {
-  let e; try { e = await readEnv(); if (!e) throw new Error('not installed'); res.json(await acceptEula({ base: await baseUrl(e), repo: e.REPO, user: e.AUTH_ADMIN_USERNAME || 'Administrator', pass: e.AUTH_ADMIN_PASSWORD })); }
+  let e; try { e = await readEnv(); if (!e) throw new Error('not installed'); res.json(await retryOnce(async () => acceptEula({ base: await baseUrl(e), repo: e.REPO, user: e.AUTH_ADMIN_USERNAME || 'Administrator', pass: e.AUTH_ADMIN_PASSWORD }))); }
   catch (err) { res.json({ ok: false, error: err.message, manual: e ? manualAccess(e, 'ac/') : undefined }); }
 });
 app.post('/api/webcheck', async (_req, res) => {
-  let e; try { e = await readEnv(); if (!e) throw new Error('not installed'); const r = await webClientCheck({ base: await baseUrl(e), repo: e.REPO, user: e.AUTH_ADMIN_USERNAME || 'Administrator', pass: e.AUTH_ADMIN_PASSWORD });
+  let e; try { e = await readEnv(); if (!e) throw new Error('not installed'); const r = await retryOnce(async () => webClientCheck({ base: await baseUrl(e), repo: e.REPO, user: e.AUTH_ADMIN_USERNAME || 'Administrator', pass: e.AUTH_ADMIN_PASSWORD }));
     res.json(r.ok ? r : { ...r, manual: manualAccess(e, 'web/') }); }
   catch (err) { res.json({ ok: false, error: err.message, manual: e ? manualAccess(e, 'web/') : undefined }); }
 });

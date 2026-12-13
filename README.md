@@ -106,6 +106,12 @@ operational ~2 min after start; `.pk` license downloaded by `ix-setup`; Index Se
 administrator login OK (EULA on first login). The Web Client is blocked when the license has no Web Client server/user
 licenses (`Missing Webclient Server License`). Memory in use ~10.8 GB.
 
+### New in 0.7.0
+
+- **Search explorer:** files 16 sample documents (XML and text invoices, contracts, order, e-mail, CSV, minutes) or your own files into the folder `ELO Explorer samples`, and shows which are missing. New look and more example queries.
+- **CloudBeaver** opens without signing in (this computer only).
+- **Access tests** that fail are tried once more after one minute.
+
 ### New in 0.6.1
 
 - **Apple Silicon:** converted arm64 images kept in `<image cache folder>_arm64` (or `<cache>/arm64`, or `ELO_ARM64_DIR`) are loaded instead of built. The converter uses the same Java major version as ELO's image.

@@ -222,6 +222,7 @@ services:
     volumes:
       - ./explorer/default.conf.template:/etc/nginx/templates/default.conf.template:ro
       - ./explorer/search.html:/opt/explorer/search.html:ro
+      - ./explorer/samples.js:/opt/explorer/samples.js:ro
       - certificates-search:/certs:ro
 
   # CloudBeaver (profile "cloudbeaver"): web database manager, the pgAdmin of SQL Server. It opens PostgreSQL (ELO) and
@@ -233,7 +234,9 @@ services:
     profiles: [cloudbeaver]
     ports: ["127.0.0.1:${PORT_CLOUDBEAVER:-5160}:8978"]
     environment:
-      CLOUDBEAVER_APP_ANONYMOUS_ACCESS_ENABLED: "false"
+      # No sign-in: whoever opens it (this computer only) gets both databases. cbadmin still signs in to administer.
+      CLOUDBEAVER_APP_ANONYMOUS_ACCESS_ENABLED: "true"
+      CLOUDBEAVER_APP_GRANT_CONNECTIONS_ACCESS_TO_ANONYMOUS_TEAM: "true"
       CB_SERVER_NAME: ELO databases
       CB_SERVER_URL: http://localhost:${PORT_CLOUDBEAVER:-5160}
       CB_ADMIN_NAME: cbadmin

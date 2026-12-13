@@ -84,6 +84,11 @@ function toolPorts(profiles, server) {
     ...(on('explorer') ? { Explorer: 5100 + off } : {}), ...(on('cloudbeaver') ? { CloudBeaver: 5160 + off } : {}) };
 }
 
+// A check against a stack that is still starting (or a browser that died) often passes a minute later.
+async function retryOnce(run, waitMs = 60000, pause = ms => new Promise(r => setTimeout(r, ms))) {
+  try { return await run(); } catch { await pause(waitMs); return run(); }
+}
+
 // What runs behind each link: {link name: version text}. containers: [{service, image}], probe: "name value" lines.
 function serviceVersions({ containers, probe = [], installer }) {
   const tag = service => { const i = containers.find(c => c.service === service)?.image || ''; return /:([^/:]+)$/.exec(i)?.[1] || ''; };
@@ -103,4 +108,4 @@ function serviceVersions({ containers, probe = [], installer }) {
   return Object.fromEntries(Object.entries(all).filter(([, v]) => v));
 }
 
-module.exports = { serviceUrls, testUrls, parseArm64, usersAndGroups, serviceVersions, toolCredentials, javaClientApp, arm64Versions, toolPorts };
+module.exports = { serviceUrls, testUrls, parseArm64, usersAndGroups, serviceVersions, toolCredentials, javaClientApp, arm64Versions, toolPorts, retryOnce };

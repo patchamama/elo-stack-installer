@@ -5,7 +5,7 @@ server {
   listen 8080;
   server_name localhost 127.0.0.1;
   server_tokens off;
-  client_max_body_size 8m;
+  client_max_body_size 64m;
   absolute_redirect off;
   # Docker's DNS, asked per request: the explorer also starts while the IX or iSearch are still down.
   resolver 127.0.0.11 valid=10s;
@@ -24,6 +24,23 @@ server {
   location /${REPO}/rest/ {
     set $ix http://server:9090;
     proxy_pass $ix;
+    proxy_read_timeout 300s;
+  }
+
+  # Sample files (search page): only the calls that file a document, signed in as the administrator, and only for
+  # requests of the page itself (a custom header cannot be sent by another website without CORS, which is not granted).
+  location ~ ^/samples/ix/(checkoutSord|createSord|checkinSord|createDoc|checkinDocBegin|checkinDocEnd)$ {
+    if ($http_x_explorer != "1") { return 403; }
+    set $ix http://server:9090;
+    proxy_pass $ix/${REPO}/rest/IXServicePortIF/$1;
+    proxy_set_header Authorization "Basic ${IX_AUTH}";
+    proxy_read_timeout 120s;
+  }
+  location = /samples/upload {
+    if ($http_x_explorer != "1") { return 403; }
+    set $ix http://server:9090;
+    proxy_pass $ix/${REPO}/ix$is_args$args;
+    proxy_set_header Authorization "Basic ${IX_AUTH}";
     proxy_read_timeout 300s;
   }
 

@@ -1085,15 +1085,17 @@ async function saveCreds() {
   CACHE.status = null; (W.step === 8 && $("acc") ? access : () => renderAdmin(true))();
 }
 // Ask the installer which of the listed addresses answer; the result is written next to each link.
-async function testAccess(btn) {
+async function testAccess(btn, again) {
   const card = btn.closest('.card'), cells = [...card.querySelectorAll('.acc-res')];
   cells.forEach(c => c.innerHTML = `<span class="muted">${t('m.working')}</span>`);
   const r = await api('/urls/test', {});
+  const retry = !again && r.ok && r.results.some(v => !v.ok);
+  if (retry) setTimeout(() => { if (btn.isConnected) testAccess(btn, true); }, 60000);
   cells.forEach(c => {
     const x = r.ok && r.results.find(v => v.name === c.dataset.name);
     if (!x) { c.innerHTML = r.ok ? '' : `<span class="tbad">${esc(r.error)}</span>`; return; }
     const label = x.ok ? (x.code === 401 || x.code === 403 ? t('a.login') : t('a.ok')) : x.code ? `HTTP ${x.code}` : t('a.noAnswer');
-    c.innerHTML = `<span class="dot ${x.ok ? 'ok' : 'bad'}"></span> <span class="${x.ok ? 'tok' : 'tbad'}" title="${esc(x.error || 'HTTP ' + x.code)}">${esc(label)}</span>`;
+    c.innerHTML = `<span class="dot ${x.ok ? 'ok' : 'bad'}"></span> <span class="${x.ok ? 'tok' : 'tbad'}" title="${esc(x.error || 'HTTP ' + x.code)}">${esc(label)}</span>${retry && !x.ok ? ` <span class="muted">· ${esc(t('a.retry'))}</span>` : ''}`;
   });
 }
 function accessHtml(st) {
