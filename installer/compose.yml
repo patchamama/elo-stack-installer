@@ -7,7 +7,9 @@ services:
     image: elo-local/installer
     container_name: elo-installer-app
     restart: unless-stopped
-    ports: ["127.0.0.1:3200:3200"]
+    labels:
+      elo.installer.version: ${ELO_INSTALLER_VERSION:-dev}   # start-docker.sh/.bat rebuild on a change
+    ports: ["127.0.0.1:${ELO_INSTALLER_PORT:-3200}:3200"]
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
