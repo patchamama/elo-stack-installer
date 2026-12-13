@@ -22,3 +22,4 @@ last-run-*.log
 # ELO partner documentation (proprietary)
 docs/
 registry.env
+arm64.override.yml

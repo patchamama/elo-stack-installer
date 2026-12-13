@@ -36,4 +36,11 @@ async function testUrls(urls, { timeoutMs = 15000 } = {}) {
   }));
 }
 
-module.exports = { serviceUrls, testUrls };
+// Output of "elo.sh arm64 status".
+function parseArm64(out) {
+  const mode = /__ARM64_MODE__ (\w+)/.exec(out)?.[1] || 'rosetta';
+  const images = [...String(out).matchAll(/__ARM64__ (\S+) (\S+) (\S+)/g)].map(([, service, state, image]) => ({ service, state, image }));
+  return { mode, images };
+}
+
+module.exports = { serviceUrls, testUrls, parseArm64 };

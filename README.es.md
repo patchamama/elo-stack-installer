@@ -77,6 +77,11 @@ node tools/inventory-md.js inventory.json elo-docker-list.md --readme README.md
 | Web Client | bloqueado si la licencia no incluye licencias de servidor/usuario del Web Client (`Missing Webclient Server License`) |
 | Memoria en uso | ~10,8 GB (search 4,8 GB, tr2 2,2 GB, server 1,5 GB, as 1 GB, flows ~1,3 GB) |
 
+### Novedades en 0.5.0
+
+- **Pestaña Herramientas** (Apple Silicon): ejecutar los servicios Java de ELO en nativo con copias arm64 de las imágenes, o volver a las originales bajo Rosetta (`./elo.sh arm64 on|off`); guardar las copias como `.tar`. Las originales nunca se modifican. El Textreader no se puede convertir; deje Rosetta activado. Solo para pruebas: ELO no da soporte a imágenes convertidas.
+- **DocXtractor Lab en Docker**: conexión precargada desde la instalación, DocXtractor simulado y SQL Server 2022 con las bases de datos de DocXtractor (al marcar el Lab se acepta la EULA de Microsoft SQL Server; edición Developer, no apta para producción). La contraseña de SQL es `Elo-DocX-2026` (SQL Server rechaza las débiles).
+
 ### Novedades en 0.4.0
 
 - **Backup y restauración (paso 10):** copia en frío de todos los volúmenes de datos (repositorio, base de datos, índice de búsqueda) y de la configuración de una instancia, restaurable sobre cualquier instancia instalada (`./elo.sh backup <carpeta>` / `restore <carpeta>`). Restaurar sobreescribe el destino; conserva su nombre y puertos.

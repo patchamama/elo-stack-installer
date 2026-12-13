@@ -50,6 +50,48 @@ license_file() {
   ls -t ELO_25*.pk 2>/dev/null | head -1
 }
 
+# Apple Silicon: "native" mode runs local arm64 copies of the Java images (installer/convert-arm64.sh) through a compose
+# override next to the env file; without that file the original amd64 images run under Rosetta. iSearch is always native.
+ARM_SERVICES="server ix-setup ix-import as flows flows-worker"
+if [ "$INST" = elo ]; then ARM_OVERRIDE=arm64.override.yml; else ARM_OVERRIDE=instances/$INST/arm64.override.yml; fi
+if [ -f "$ARM_OVERRIDE" ]; then export COMPOSE_FILE="docker-compose.yml:$ARM_OVERRIDE"; fi
+
+env_value() { grep -s "^$1=" "$ENVF" | cut -d= -f2-; }
+arm_tag() { # <service>: the image tag this stack uses for it
+  local var t; var=ELO_TAG_$(echo "$1" | tr 'a-z-' 'A-Z_'); t=$(env_value "$var"); [ -n "$t" ] || t=$(env_value ELO_TAG)
+  echo "${t:-${ELO_TAG:-}}"
+}
+arm_status() {
+  local svc t state
+  [ -f "$ARM_OVERRIDE" ] && echo "__ARM64_MODE__ native" || echo "__ARM64_MODE__ rosetta"
+  for svc in $ARM_SERVICES; do
+    t=$(arm_tag "$svc"); [ -n "$t" ] || { echo "ERROR: no ELO version yet: install first or set ELO_TAG"; return 1; }
+    state=original; docker image inspect "elo-local/$svc-arm64:$t" >/dev/null 2>&1 && state=converted
+    echo "__ARM64__ $svc $state registry.elo.com/eck-services/$svc:$t"
+  done
+  echo "__ARM64__ tr2 unsupported registry.elo.com/eck-services/tr2:$(arm_tag tr2)"
+}
+arm_convert() { # [folder for copies of the converted images]
+  local svc t n=0 total tag
+  total=$(echo $ARM_SERVICES | wc -w | tr -d ' ')
+  [ -z "${1:-}" ] || mkdir -p "$1"
+  for svc in $ARM_SERVICES; do
+    t=$(arm_tag "$svc"); [ -n "$t" ] || { echo "ERROR: no ELO version yet: install first or set ELO_TAG"; return 1; }
+    tag=elo-local/$svc-arm64:$t; n=$((n+1)); echo "__PROGRESS__ $n/$total $svc"
+    docker image inspect "$tag" >/dev/null 2>&1 || sh installer/convert-arm64.sh "registry.elo.com/eck-services/$svc:$t" "$tag"
+    if [ -n "${1:-}" ]; then
+      docker save "$tag" -o "$1/$svc-arm64_$t.tar.part"; mv "$1/$svc-arm64_$t.tar.part" "$1/$svc-arm64_$t.tar"; echo "saved $1/$svc-arm64_$t.tar"
+    fi
+  done
+  echo "__PROGRESS__ $total/$total done"
+}
+arm_on() {
+  arm_convert
+  { echo "# written by: elo.sh arm64 on (native arm64 copies of the Java images)"; echo "services:"
+    for svc in $ARM_SERVICES; do printf '  %s:\n    image: elo-local/%s-arm64:%s\n    platform: linux/arm64\n' "$svc" "$svc" "$(arm_tag "$svc")"; done; } > "$ARM_OVERRIDE"
+  echo "native arm64 mode on: run \"elo.sh up\" to recreate the services"
+}
+
 make_env() {
   LIC=$(license_file)
   # NO_LICENSE=1: only the compose configuration is needed (image cache before the license is uploaded)
@@ -76,6 +118,7 @@ REPO_LANGUAGE=${REPO_LANGUAGE:-en}
 ELO_DISPLAY_NAME=${ELO_DISPLAY_NAME:-$repo}
 ELO_LICENSE_TYPE=${ELO_LICENSE_TYPE:-0}
 COMPOSE_PROFILES=${COMPOSE_PROFILES:-as,flows}
+MSSQL_ACCEPT_EULA=${MSSQL_ACCEPT_EULA:-N}
 AUTH_ADMIN_USERNAME=${AUTH_ADMIN_USERNAME:-Administrator}
 AUTH_ADMIN_PASSWORD=${AUTH_ADMIN_PASSWORD:-$DEF_PASSWORD}
 AUTH_SERVICE_USERNAME=${AUTH_SERVICE_USERNAME:-ELO Service}
@@ -96,6 +139,7 @@ EOF
   case "${cmd:-}" in pull|cache) resolve_tags ;; esac
   # DocXtractor Lab gets its own host port per instance (5200 for the default ports), unless the env file sets one.
   if ! grep -qs '^PORT_DOCXTRACTOR=' "$ENVF"; then local ps; ps=$(grep -s '^PORT_SERVER=' "$ENVF" | cut -d= -f2); export PORT_DOCXTRACTOR=$((5200 + ${ps:-9090} - 9090)); fi
+  if ! grep -qs '^PORT_MSSQL=' "$ENVF"; then local pm; pm=$(grep -s '^PORT_SERVER=' "$ENVF" | cut -d= -f2); export PORT_MSSQL=$((1433 + ${pm:-9090} - 9090)); fi
   # The license goes in verbatim (multi-line); docker compose reads it from the environment.
   if [ -n "$LIC" ] && [ -f "$LIC" ]; then export ELO_LIC; ELO_LIC=$(tr -d '\r' < "$LIC"); echo "license: $LIC"; else export ELO_LIC=none; fi
 }
@@ -346,6 +390,7 @@ case "$cmd" in
            echo "manifest $CACHE/manifest-$etag.json" ;;
   # up [service...]: the whole stack, or only the given services (recreated when their definition changed).
   up)      make_env; native_search; sysctl -w vm.max_map_count=262144 >/dev/null
+           [ ! -f "$ARM_OVERRIDE" ] || arm_on   # native mode follows the installed version
            if [ $# -gt 0 ]; then docker compose up -d --no-deps "$@"; else docker compose up -d; fi ;;
   status)  REPO=$(grep -h '^REPO=' "$ENVF" | cut -d= -f2-); PORT_SERVER=$(grep -h '^PORT_SERVER=' "$ENVF" | cut -d= -f2-)   # not sourced: values may hold spaces
            docker compose ps -a --format 'table {{.Name}}\t{{.State}}\t{{.Status}}'
@@ -357,6 +402,11 @@ case "$cmd" in
   rerun)   make_env >/dev/null; docker compose up -d --force-recreate --no-deps "$@" ;;
   # Optional services by profile (as | flows | pgadmin | docxtractor): enable = add to COMPOSE_PROFILES and start; disable = stop + remove.
   enable)  make_env >/dev/null; p=$1
+           # DocXtractor Lab comes with SQL Server, which starts only when its Microsoft EULA is accepted (kept in the env file).
+           if [ "$p" = docxtractor ] && ! grep -q '^MSSQL_ACCEPT_EULA=Y' "$ENVF"; then
+             [ "${MSSQL_ACCEPT_EULA:-}" = Y ] || { echo "ERROR: accept the Microsoft SQL Server EULA first: MSSQL_ACCEPT_EULA=Y elo.sh enable docxtractor"; exit 1; }
+             new=$(grep -v '^MSSQL_ACCEPT_EULA=' "$ENVF"); printf '%s\nMSSQL_ACCEPT_EULA=Y\n' "$new" > "$ENVF"
+           fi
            grep -q "^COMPOSE_PROFILES=\(.*,\)\{0,1\}$p\(,.*\)\{0,1\}$" "$ENVF" || set_profile add "$p"
            [ "$p" != docxtractor ] || docker compose --profile "$p" build "$p"
            docker compose --profile "$p" up -d --no-deps $(docker compose --profile "$p" config --services | grep -x -E "$p|$p-worker" || true) ;;
@@ -381,7 +431,7 @@ case "$cmd" in
              docker network rm "$INST-network" >/dev/null 2>&1 || true
            fi
            if [ "${1:-}" = --images ]; then for i in $imgs; do if docker rmi "$i" >/dev/null 2>&1; then echo "removed image $i"; else echo "kept image $i (in use or missing)"; fi; done; fi
-           if [ "$INST" = elo ]; then rm -f .env; else rm -rf "instances/$INST"; fi; echo "instance $INST removed" ;;
+           rm -f "$ARM_OVERRIDE"; if [ "$INST" = elo ]; then rm -f .env; else rm -rf "instances/$INST"; fi; echo "instance $INST removed" ;;
   # Why did it (not) start: memory, kernel OOM events, state of every container of the instance.
   diagnose) echo "memory: $(free -m | awk '/Mem:/{print "total " $2 " MB, available " $7 " MB"}')"
            echo "kernel OOM events: $(dmesg 2>/dev/null | grep -ci -E 'out of memory|oom-kill' || true)"
@@ -398,5 +448,14 @@ case "$cmd" in
              if [ -n "$why" ]; then bad=$((bad+1)); echo "PROBLEM $c: $why"; docker logs --tail 5 "$c" 2>&1 | sed 's/^/    /'; else echo "ok      $c ($st)"; fi
            done
            [ "$bad" = 0 ] && echo "__RESULT__ ok" || echo "__RESULT__ problems $bad" ;;
-  *) echo "usage: elo.sh env|pull|cache|sources|up|backup|restore|rerun|status|stats|stop|start|restart|enable|disable|license|logs|down|delete|diagnose"; exit 2 ;;
+  # Native arm64 copies of the images, or back to the originals under Rosetta.
+  arm64)   case "$(uname -m)" in arm64|aarch64) ;; *) echo "ERROR: only for ARM computers"; exit 1 ;; esac
+           case "${1:-status}" in
+             status) arm_status ;;
+             convert) arm_convert "${2:-backup/arm64}" ;;
+             on) arm_on ;;
+             off) rm -f "$ARM_OVERRIDE"; echo "using ELO's amd64 images (Rosetta): run \"elo.sh up\" to recreate the services" ;;
+             *) echo "usage: elo.sh arm64 status|convert [folder]|on|off"; exit 2 ;;
+           esac ;;
+  *) echo "usage: elo.sh arm64|env|pull|cache|sources|up|backup|restore|rerun|status|stats|stop|start|restart|enable|disable|license|logs|down|delete|diagnose"; exit 2 ;;
 esac

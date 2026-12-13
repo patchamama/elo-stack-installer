@@ -106,6 +106,11 @@ operational ~2 min after start; `.pk` license downloaded by `ix-setup`; Index Se
 administrator login OK (EULA on first login). The Web Client is blocked when the license has no Web Client server/user
 licenses (`Missing Webclient Server License`). Memory in use ~10.8 GB.
 
+### New in 0.5.0
+
+- **Tools tab** (Apple Silicon): run ELO's Java services natively with arm64 copies of the images, or go back to the originals under Rosetta (`./elo.sh arm64 on|off`); save the copies as `.tar`. The originals are never modified. The Textreader cannot be converted; keep Rosetta enabled. Tests only: ELO does not support converted images.
+- **DocXtractor Lab in Docker**: connection preset from the installation, simulated DocXtractor, and SQL Server 2022 with the DocXtractor databases (selecting the Lab accepts the Microsoft SQL Server EULA; Developer edition, not for production). The SQL password is `Elo-DocX-2026` (SQL Server rejects weak ones).
+
 ### New in 0.4.0
 
 - **Backup and restore (step 10):** a cold copy of all data volumes (repository, database, search index) and the configuration of an instance, restorable over any installed instance (`./elo.sh backup <folder>` / `restore <folder>`). Restoring overwrites the target; its name and ports are kept.

@@ -10,14 +10,28 @@ Publishing (new private repo `elo-textreader`, push to `patchamama/docxtractor-l
 - S5 "Has también que funcionen las demas opciones como workflows y demás para extender su funcionamiento al uso de este con docker o con elo desde hyperV o directamente, así que hay que mejorar en connection el \"Refresh the list\""
 - S6 "pon esos cambios después en el repo original del proyecto de DocXtractor Lab con las mejoras y también has este más bonito y moderno usando unos colores como elo con header naranja."
 - S7 "me gustaría que se genere una carpeta nueva que contenga las imagenes nuevas copias de las anteriores con elo para arm64 compatible con mac silicon y prueba que funcione, así que se genere en un apartado de tools una opcion que permita convertir imagenes a esa extructura con binarios compatibles con arm64 pero que se brinde la opcion de usar rosetta o sin esta."
+- S8 "en la app de DocXtractor Lab, en el modelo, poner opción de cargar los modelos para seleccionar uno, y si se selecciona ollama, que por defecto se ponga la url local que permita cargar modelos locales que permitan el ocr, en caso de openai, anthropic si se pone la url y api key, que se puedan cargar los modelos definidos para seleccionar uno."
+- S9 "También mira a ver si se puede encontrar alguna versión de docker que contenga pgadmin más moderno que el actual que es bastante antiguo."
+- S10 "Existe alguna forma de usar Elasticsearch con un frontend que se pueda instalar en el docker y que permita probar hacer búsquedas dentro de elo en archivos, códigos, contenidos, con ejemplos de búsquedas y que se pueda integrar este en la instalación?."
+- S11 "En el caso del IX URL, me gustaría que se pueda integrar una instalacion de docker con swager en que se pueda ver toda la api de elo api ix y hacer pruebas directamente ahí."
+- S12 "La instalación de SQl server en docker debe de incluirse en la imagen de docker si se elije la instalación del simulador de docxtractor."
+- S13 "en el caso de DocXtractor Lab, poner un panelito de estado que muestre si se detecta docxtractor nativo ejecutándose y el simulator estado también."
 
 ## Tasks
-- T1 S1,S5,S6 lab: Docker mode (preset connection, refresh list, highlighted tabs, orange theme) — inline — pending
-- T2 S2 SQL Server container with DocXtractor tables; Database and Learning tabs without PowerShell — inline — pending
-- T3 S3,S5 exchange folder, services, logs, textreader, workflows in Docker mode, verified live — inline — pending
-- T4 S4 standalone elo-textreader (app + Docker) — inline — pending
-- T5 S7 arm64 image converter (with / without Rosetta), output folder, Tools section, live test — inline — pending
-- T6 installer wiring, versions, docs, publish after confirmation — inline — pending
+- T1 S1,S5,S6 lab: Docker mode — inline — done (lab feat/elo-docker; 139 tests)
+- T2 S2 SQL Server with DocXtractor tables — inline — done (verified live)
+- T3 S3,S5 exchange folder, services, textreader in Docker mode — inline — done (verified live; real workflow templates not verified)
+- T4 S4 standalone elo-textreader — inline — done locally (v0.1.0); GitHub repo pending confirmation
+- T5 S7 arm64 converter and Tools tab — inline — done (native ELO 23 verified; on/off clicked in the UI)
+- T6 S12 installer wiring, SQL Server inside the Lab option, 0.5.0 — inline — done (verified on elotest)
+- T7 S8 model loader in the lab — inline — pending
+- T8 S9 newer pgAdmin — inline — pending
+- T9 S10 search UI with examples — inline — pending
+- T10 S11 Swagger for the IX API — inline — pending
+- T11 S13 lab status panel — inline — pending
+- T12 publish after confirmation (elo-textreader repo, push lab) — inline — pending
 
 ## Log
 - L1 original request: see S1-S7 (quoted verbatim), plus: "Entonces, sobre la pregunta: - ¿Reconstruir con Java de tu arquitectura? Se puede, y en search ya lo hace solo. En las demás imágenes no lo haría [...], me gustaría que se genere una carpeta nueva..."
+- L2 2026-12-13 new requests: S8-S13, plus "continua con lo pendiente".
+- L3 arm64 native mode still emulates tr2 and two ELO helpers: the "without Rosetta" option means native images, not disabling Rosetta.

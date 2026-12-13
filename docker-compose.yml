@@ -160,16 +160,12 @@ services:
       - data-pgadmin:/var/lib/pgadmin
     depends_on: [postgres]
 
-  # DocXtractor Lab (profile "docxtractor"): test bench that imports into this ELO. Built locally from the pinned source.
+  # DocXtractor Lab (profile "docxtractor"): simulated DocXtractor that imports into this ELO. Built locally from the
+  # pinned source; DOCXTRACTOR_SOURCE points the build somewhere else (for example a local clone).
   docxtractor:
-    image: elo-local/docxtractor-lab:d70141b
+    image: elo-local/docxtractor-lab:8ec92dc
     build:
-      context: https://github.com/patchamama/docxtractor-lab.git#d70141b13334f8fbb5c3a986a36b596a4496f253
-      dockerfile_inline: |
-        FROM node:22-slim
-        WORKDIR /app
-        COPY . .
-        RUN npm ci --omit=dev && mkdir -p runtime
+      context: ${DOCXTRACTOR_SOURCE:-https://github.com/patchamama/docxtractor-lab.git#8ec92dc5ee8bebc813092b8d8ebc02e25528362b}
     container_name: ${ELO_INSTANCE:-elo}-docxtractor
     restart: unless-stopped
     profiles: [docxtractor]
@@ -178,32 +174,36 @@ services:
     environment:
       LAB_PORT: ${PORT_DOCXTRACTOR:-5200}
       ELO_IX_URL: http://server:9090/${REPO:-repository}/ix
+      ELO_PUBLIC_URL: http://localhost:${PORT_SERVER:-9090}
       ELO_USER: ${AUTH_ADMIN_USERNAME:-Administrator}
       ELO_PASSWORD: ${AUTH_ADMIN_PASSWORD}
-    # The lab only listens on loopback and checks Host/Origin, so a small forwarder publishes it. A click on a link of the
-    # installer (another localhost port) is "same-site": allowed for opening the start page only.
-    command:
-      - node
-      - --input-type=module
-      - -e
-      - |
-        import http from 'node:http';
-        import { createApp } from '/app/server.mjs';
-        import { readConfig } from '/app/lib/config.mjs';
-        const config = readConfig();
-        createApp({ config }).listen(config.port, '127.0.0.1');
-        http.createServer((req, res) => {
-          const headers = { ...req.headers };
-          if (req.method === 'GET' && req.url === '/' && headers['sec-fetch-mode'] === 'navigate') delete headers['sec-fetch-site'];
-          req.pipe(http.request({ host: '127.0.0.1', port: config.port, method: req.method, path: req.url, headers }, up => {
-            res.writeHead(up.statusCode, up.headers); up.pipe(res);
-          }).on('error', () => { res.writeHead(502); res.end(); }));
-        }).listen(8080, '0.0.0.0');
+      DB_SERVER: mssql
+      DB_USER: sa
+      DB_PASSWORD: ${MSSQL_SA_PASSWORD:-Elo-DocX-2026}
+      LAB_SERVICES: "ELO-Textreader=http://tr2:8100,ELO Indexserver=http://server:9090/${REPO:-repository}/ix,SQL Server=tcp://mssql:1433"
     volumes:
       - data-docxtractor:/app/runtime
 
+  # Microsoft SQL Server with the DocXtractor databases, part of the "docxtractor" profile: enabling it means accepting
+  # the Microsoft EULA (Developer edition: not for production). SQL Server requires a strong password, so it is not "elo". amd64 only.
+  mssql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    platform: linux/amd64
+    container_name: ${ELO_INSTANCE:-elo}-mssql
+    restart: unless-stopped
+    profiles: [docxtractor]
+    environment:
+      ACCEPT_EULA: ${MSSQL_ACCEPT_EULA:-N}
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-Elo-DocX-2026}
+      MSSQL_MEMORY_LIMIT_MB: 2048
+    ports: ["127.0.0.1:${PORT_MSSQL:-1433}:1433"]
+    volumes:
+      - data-mssql:/var/opt/mssql
+
 volumes:
   data-docxtractor:
+  data-mssql:
   repository-system:
   repository-basis:
   data-eloam:

@@ -9,7 +9,7 @@ const net = require('net');
 const x = require('./exec');
 const { inventory, fetchCliSecret } = require('../tools/registry-inventory');
 const { acceptEula, webClientCheck } = require('./eula');
-const { serviceUrls, testUrls } = require('./services');
+const { serviceUrls, testUrls, parseArm64 } = require('./services');
 
 const WANTED_PORT = Number(process.env.ELO_INSTALLER_PORT) || 3200;
 let PORT = WANTED_PORT;
@@ -386,7 +386,7 @@ app.post('/api/license', wrap(async req => {
 // ── Install (background job) ────────────────────────────────────────────────
 const SETTINGS = ['ELO_TAG', 'ELO_SEARCH_TAG', 'REPO', 'REPO_LANGUAGE', 'ELO_DISPLAY_NAME', 'ELO_LICENSE_TYPE', 'COMPOSE_PROFILES',
   'AUTH_ADMIN_USERNAME', 'AUTH_ADMIN_PASSWORD', 'AUTH_SERVICE_USERNAME', 'AUTH_SERVICE_PASSWORD', 'DATABASE_USERNAME', 'DATABASE_PASSWORD', 'IX_URL_PUBLIC',
-  'PORT_SERVER', 'PORT_AS', 'PORT_FLOWS', 'PORT_SEARCH', 'PORT_SEARCH_T', 'PORT_PGADMIN'];
+  'PORT_SERVER', 'PORT_AS', 'PORT_FLOWS', 'PORT_SEARCH', 'PORT_SEARCH_T', 'PORT_PGADMIN', 'MSSQL_ACCEPT_EULA'];
 const PORT_KEYS = ['PORT_SERVER', 'PORT_AS', 'PORT_FLOWS', 'PORT_SEARCH', 'PORT_SEARCH_T', 'PORT_PGADMIN'];
 const STD_PORTS = { PORT_SERVER: 9090, PORT_AS: 9060, PORT_FLOWS: 9010, PORT_SEARCH: 9200, PORT_SEARCH_T: 9204, PORT_PGADMIN: 5050 };
 
@@ -903,11 +903,32 @@ echo "__STEP__ Applying ${lic} (re-running ix-setup)"; bash $E license ${x.shq(l
 echo "__STEP__ Done"`);
 }));
 
+// ── Tools: native arm64 copies of the images (Apple Silicon), or the originals under Rosetta ─────────────────
+app.get('/api/arm64', wrap(async () => {
+  if (process.arch !== 'arm64') return { ok: true, supported: false };
+  const instance = curInstance(), st = parseArm64(await elo('arm64 status', {}, 120));
+  return { ok: true, supported: true, instance, folder: cacheDir() + '/arm64', rosetta: dockerDesktopSettings()?.usevirtualizationframeworkrosetta === true, ...st };
+}));
+app.post('/api/arm64', wrap(async req => {
+  const action = req.body?.action;
+  if (!['on', 'off', 'convert'].includes(action)) throw new Error('unknown action');
+  const folder = req.body?.folder ? cacheDirFrom(encodeURIComponent(req.body.folder)) : cacheDir() + '/arm64';
+  if (!folder) throw new Error('the folder must be an absolute path');
+  await x.detect();
+  const run = action === 'convert' ? `bash $E arm64 convert ${x.shq(folder)}`
+    : `bash $E arm64 ${action}\necho "__STEP__ Recreating the services"; bash $E up`;
+  return x.startJob('arm64', `set -e; export ELO_DIR=${x.shq(x.eloDir())} ELO_INSTANCE=${curInstance()}; ${cacheEnv()}E=$(mktemp /tmp/elo-XXXXXX); tr -d '\\r' < "$ELO_DIR/elo.sh" > $E
+echo "__STEP__ ${action === 'off' ? 'Back to the original images' : 'Converting the images to arm64'}"
+${run}
+echo "__STEP__ Done"`);
+}));
+
 // ── Optional services (as | flows | pgadmin) ────────────────────────────────
 app.post('/api/optional', wrap(async req => {
   const { name, enable } = req.body || {};
   if (!['as', 'flows', 'pgadmin', 'docxtractor'].includes(name)) throw new Error('unknown optional service');
-  return { ok: true, out: await elo(`${enable ? 'enable' : 'disable'} ${name}`, {}, 900) };
+  const env = name === 'docxtractor' && enable && req.body.acceptEula === true ? { MSSQL_ACCEPT_EULA: 'Y' } : {};
+  return { ok: true, out: await elo(`${enable ? 'enable' : 'disable'} ${name}`, env, 900) };
 }));
 
 // ── Open folders: logs, archive files, data (Docker volumes) ────────────────
@@ -1388,7 +1409,7 @@ done`, 120);
     PORT_SEARCH: cont.search?.ports['9200'], PORT_SEARCH_T: cont.search?.ports['9204'], PORT_PGADMIN: cont.pgadmin?.ports['80'],
     ELO_TAG: tag(cont.server.image), ELO_SEARCH_TAG: cont.search ? tag(cont.search.image) : undefined,
     REPO: get('IX_APP_PATH') || get('REPO_NAME'), REPO_LANGUAGE: get('REPO_LANGUAGE'), ELO_DISPLAY_NAME: get('ELO_DISPLAY_NAME'), ELO_LICENSE_TYPE: get('ELO_LICENSE_TYPE'),
-    COMPOSE_PROFILES: ['as', 'flows', 'pgadmin', 'docxtractor'].filter(p => cont[p]).join(','),
+    COMPOSE_PROFILES: ['as', 'flows', 'pgadmin', 'docxtractor'].filter(p => cont[p]).join(','), MSSQL_ACCEPT_EULA: cont.mssql ? 'Y' : undefined,
     AUTH_ADMIN_USERNAME: get('AUTH_ADMIN_USERNAME'), AUTH_ADMIN_PASSWORD: get('AUTH_ADMIN_PASSWORD'),
     AUTH_SERVICE_USERNAME: get('AUTH_SERVICE_USERNAME'), AUTH_SERVICE_PASSWORD: get('AUTH_SERVICE_PASSWORD'), AUTH_SERVICE_PASSWORD_BCRYPT: get('AUTH_SERVICE_PASSWORD_BCRYPT'),
     DATABASE_USERNAME: get('DATABASE_USERNAME'), DATABASE_PASSWORD: get('DATABASE_PASSWORD'), KEYSTORE_PASSWORD: get('KEYSTORE_PASSWORD'),

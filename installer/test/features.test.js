@@ -66,3 +66,13 @@ test('the DocXtractor Lab link is listed only when the service is enabled', () =
   assert.strictEqual(serviceUrls({ ...args, ports })['DocXtractor Lab'], undefined);
   assert.strictEqual(serviceUrls({ ...args, ports: { ...ports, docxtractor: 5400 } })['DocXtractor Lab'], 'http://localhost:5400/');
 });
+
+test('DocXtractor Lab (with SQL Server) is only enabled after its EULA is accepted', () => {
+  const s = stack(); s.run(['env']);
+  assert.throws(() => s.run(['enable', 'docxtractor']));
+  assert.match(s.envFile(), /^MSSQL_ACCEPT_EULA=N$/m);
+  s.run(['enable', 'docxtractor'], { MSSQL_ACCEPT_EULA: 'Y' });
+  assert.match(s.envFile(), /^MSSQL_ACCEPT_EULA=Y$/m);
+  assert.match(s.envFile(), /^COMPOSE_PROFILES=.*\bdocxtractor\b/m);
+  assert.strictEqual(s.envFile().match(/MSSQL_ACCEPT_EULA/g).length, 1);
+});

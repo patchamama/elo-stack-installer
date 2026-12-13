@@ -88,6 +88,7 @@ pre.log { background:var(--log); color:var(--logtext); font:12px/1.45 var(--mono
 <main id="install-view"><nav class="steps" id="steps"></nav><section class="page" id="page"></section></main>
 <main id="admin-view" class="single" hidden><section class="page" style="max-width:1250px" id="admin-page"></section></main>
 <main id="containers-view" class="single" hidden><section class="page" style="max-width:1250px" id="containers-page"></section></main>
+<main id="tools-view" class="single" hidden><section class="page" style="max-width:1000px" id="tools-page"></section></main>
 <div id="machine-views"></div>
 <main id="help-view" class="single" hidden><section class="page" style="max-width:1000px" id="help-page"></section></main>
 
@@ -153,7 +154,7 @@ const W = { step: 0, done: new Set(), checks: null, inv: null, license: null, pr
 const CACHE = { status: null, images: null, containers: null, at: {} };
 let VIEW = 'install';
 
-const TABS = ['install', 'admin', 'containers', 'help'];
+const TABS = ['install', 'admin', 'containers', 'tools', 'help'];
 const STEPS = [['step.welcome', welcome], ['step.req', requirements], ['step.registry', registry], ['step.images', images],
   ['step.license', license], ['step.config', config], ['step.install', install], ['step.tests', tests], ['step.access', access], ['step.backup', backupStep]];
 
@@ -497,6 +498,7 @@ function show(v, rerender) {
   if (v === 'install' && first) render();
   if (v === 'admin' && (first || !CACHE.status)) renderAdmin(rerender ? false : !CACHE.status);
   if (v === 'containers' && (first || !CACHE.containers)) renderContainers(!CACHE.containers);
+  if (v === 'tools' && first) renderTools();
   if (v === 'help') renderHelp();
 }
 
@@ -994,6 +996,7 @@ function install() {
 async function runInstall() {
   const c = W.cfg, body = Object.fromEntries(Object.entries(c).filter(([k]) => /^[A-Z_]+$/.test(k)));
   body.COMPOSE_PROFILES = [c.as && 'as', c.flows && 'flows', c.pgadmin && 'pgadmin', c.docxtractor && 'docxtractor'].filter(Boolean).join(',') || 'none';
+  if (c.docxtractor) body.MSSQL_ACCEPT_EULA = 'Y';   // the option's label says it accepts the EULA
   body.ELO_DISPLAY_NAME = c.ELO_DISPLAY_NAME || c.REPO; body.fresh = c.fresh;
   body.instance = c.instance || 'elo'; body.wslMemGB = W.isWindows && ['wsl', 'desktop'].includes(W.target) ? c.wslMemGB : null; body.wslRestart = c.wslRestart;
   // The IX URL follows the instance's server port unless the user typed one.
@@ -1117,6 +1120,26 @@ async function backupRestore(n) {
   if (typed.trim() !== BK.inst) { alert(t('b.mismatch')); return; }
   await backupJob('/snapshots/restore', { instance: BK.inst, path: b.path, confirm: BK.inst, safety: $('bk-safety').checked, dir: BK.dir });
 }
+
+// ── Tools: arm64 images ──────────────────────────────────────────────────────
+async function renderTools() {
+  $('tools-page').innerHTML = `<div class="row"><h2>${t('tl.title')}</h2>${refreshBtn('renderTools()')}</div><p class="lead">${t('tl.lead')}</p><div id="tl-arm" class="card">${ld('status')}</div><div id="tl-job"></div>`;
+  const r = await api('/arm64'), el = $('tl-arm'); if (!el) return;
+  if (!r.ok) { el.innerHTML = `<span class="tbad">${esc(r.error)}</span>`; return; }
+  if (!r.supported) { el.innerHTML = `<span class="muted">${t('tl.onlyArm')}</span>`; return; }
+  if (!r.images.length) { el.innerHTML = `<b>${esc(r.instance)}</b> <span class="muted">${t('tl.noInstall')}</span>`; return; }
+  el.innerHTML = `<div class="row"><b>${t('tl.stack', { i: r.instance })}</b><span class="pill">${t('tl.mode.' + r.mode)}</span><span class="pill">${t(r.rosetta ? 'tl.rosettaOn' : 'tl.rosettaOff')}</span></div>
+    <table style="margin-top:8px">${r.images.map(i => `<tr><td>${esc(i.service)}</td><td class="muted">${esc(i.image)}</td><td>${t('tl.state.' + i.state)}</td></tr>`).join('')}</table>
+    <p class="muted">${t('tl.note')}</p>
+    <div class="row">${r.mode === 'native' ? `<button class="btn primary" onclick="armRun('off')">${t('tl.useRosetta')}</button>` : `<button class="btn primary" onclick="armRun('on')">${t('tl.useNative')}</button>`}</div>
+    <div class="row" style="margin-top:8px"><b>${t('tl.folder')}</b><input id="tl-folder" style="flex:1" value="${esc(r.folder)}"><button class="btn small" onclick="armRun('convert')">${t('tl.copy')}</button></div>`;
+}
+async function armRun(action) {
+  if (action !== 'convert' && !confirm(t('tl.confirm'))) return;
+  await runJob('/arm64', { action, folder: $('tl-folder')?.value }, $('tl-job'), () => { CACHE.status = null; renderToolsCard(); });
+}
+// After a job: only the card is read again, so the job log stays on screen.
+async function renderToolsCard() { const log = $('tl-job').innerHTML; await renderTools(); $('tl-job').innerHTML = log; }
 
 // ── Administration (cached; Refresh reloads) ─────────────────────────────────
 async function loadStatus(force) {
@@ -1636,7 +1659,7 @@ async function svc(action, s) { admOut(t('m.working')); const r = await api('/se
 async function engine(action) { admOut(t('m.working')); const r = await api('/engine', { action }); admOut(r.ok ? r.out : r.error); await new Promise(ok => setTimeout(ok, 1000)); await renderEngine(true); renderInstallations(true); renderStack(); }
 async function logs(s) { const r = await api('/logs/' + s), o = $('adm-log'); o.hidden = false; o.textContent = r.ok ? r.out : r.error; o.scrollTop = 1e9; }
 async function expose() { admOut(t('m.working')); const r = await api('/expose', {}); admOut(r.ok ? `${r.note || ''}\n${r.ip ? 'WSL IP ' + r.ip + ' · ports ' + r.ports.join(', ') : ''}` : r.error); }
-async function optional(name, enable) { admOut(t('m.working')); const r = await api('/optional', { name, enable }); admOut(r.ok ? r.out : r.error); await renderEngine(true); renderOptional(); }
+async function optional(name, enable) { const acceptEula = name === 'docxtractor' && enable; if (acceptEula && !confirm(t('m.mssqlEula'))) return; admOut(t('m.working')); const r = await api('/optional', { name, enable, acceptEula }); admOut(r.ok ? r.out : r.error); await renderEngine(true); renderOptional(); }
 async function openDir(what) { $('open-msg').textContent = t('m.opening'); const r = await api('/open', { what }); $('open-msg').textContent = r.ok ? (r.path || r.linuxPath) + (r.note ? ' — ' + r.note : '') : r.error; }
 async function admLicense(f) {
   if (!f) return;
