@@ -40,6 +40,7 @@ h2 { margin:0 0 4px; font-size:20px; } .lead { color:var(--muted); margin:0 0 18
 .card { background:var(--sur); border:1px solid var(--border); border-radius:10px; padding:16px; margin-bottom:14px; }
 .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px 14px; }
 .grid2 > div { display:flex; flex-direction:column; justify-content:flex-end; min-width:0; } .grid2 > div > label { line-height:1.3; }
+.grid2 > #live { display:block; } /* a status line: its values stay next to their names */
 .grid2 input[type=text], .grid2 input[type=number], .grid2 input[type=password], .grid2 select { width:100%; box-sizing:border-box; }
 .spin { display:inline-block; width:.85em; height:.85em; margin-right:6px; vertical-align:-.12em; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:spin .7s linear infinite; } @keyframes spin { to { transform:rotate(360deg); } }
 .pbar { height:14px; background:var(--sur2); border:1px solid var(--border); border-radius:7px; overflow:hidden; margin:8px 0 2px; } .pbar > div { height:100%; width:0; background:linear-gradient(90deg,var(--green),var(--accent2)); transition:width .4s; }
@@ -774,6 +775,14 @@ const cacheDirRow = () => `<div class="row" style="margin-top:8px;gap:6px"><labe
   <input id="cache-dir" style="flex:1;min-width:220px" value="${esc(localStorage.getItem('eloCacheDir') || '')}" placeholder="${esc(t('i.cacheDirPh'))}" onkeydown="if(event.key==='Enter')setCacheDir()">
   ${W.isMac ? `<button class="btn small" onclick="pickCacheDir()">📁 ${t('i.cacheDirPick')}</button>` : ''}<button class="btn small" onclick="setCacheDir()">${t('i.cacheDirApply')}</button><button class="btn small" onclick="setCacheDir('')">${t('i.cacheDirReset')}</button></div>
   <div id="cache-dir-msg" class="muted"></div>`;
+// Apple Silicon: say which cached versions would run emulated, with a link to convert them before installing.
+async function armNote() {
+  const r = await api('/arm64/versions'); const el = $('arm-note');
+  if (!el || !r.ok || !r.supported) return;
+  el.innerHTML = r.versions.map(v => `<div style="margin-top:4px" class="${v.state === 'ready' ? 'tok' : 'twarn'}">${esc(t('arm.' + v.state, { v: v.tag, n: v.missing.length }))}${v.state === 'convertible'
+    ? ` <a href="#" onclick="armConvert('${esc(v.tag)}');return false">${esc(t('arm.convert'))}</a>` : ''}</div>`).join('');
+}
+function armConvert(tag) { runJob('/arm64/version', { tag }, $('arm-job'), () => armNote()); }
 async function cacheDirStatus() {
   const m = $('cache-dir-msg'); if (!m) return; m.dataset.done = '1';
   const r = await api('/cache/dir'); if (!$('cache-dir-msg')) return;
@@ -810,11 +819,13 @@ async function localCard() {
   const inv = W.localInv = await api('/local-inventory');
   const tags = inv.ok ? (inv.repos.find(r => r.name === 'server')?.tags || []).filter(x => /^v\d+-\d/.test(x.tag)).sort((a, b) => compareTags(a.tag, b.tag)) : [];
   if (!tags.length) { el.innerHTML = `<b>${t('g.localTitle')}</b> <span class="muted">${esc(inv.error || t('g.noLocal'))}</span>${cacheDirRow()}`; cacheDirStatus(); return; }
+  setTimeout(armNote);
   const sel = W.inv?.source === 'local';
   el.innerHTML = `<div class="row"><b>${t('g.localTitle')}</b><span class="muted">${t('g.localFound', { n: tags.length })}</span>
     ${sel ? `<span class="tok right">✔ ${t('g.localSelected')}</span>` : ''}<button class="btn ${sel ? '' : 'primary'} small ${sel ? '' : 'right'}" onclick="useLocal()">${t('g.local')}</button></div>
     <div style="margin-top:6px">${tags.map(x => `<span class="row" style="gap:6px;margin:3px 14px 3px 0;display:inline-flex"><span class="dot ok"></span><b>${esc(x.tag)}</b> <span class="muted">${x.local ? t('i.inDocker') : t('i.cachedShort')}</span></span>`).join('')}</div>
     <div class="muted" style="margin-top:6px">${t('g.localNote')}</div>
+    <div id="arm-note"></div><div id="arm-job"></div>
     ${Object.keys(inv.manifests || {}).length ? `<div class="muted" style="margin-top:4px">📄 ${t('g.manifests', { list: Object.values(inv.manifests).map(m => esc(m.eloTag) + ' (+ iSearch ' + esc(m.searchTag) + ')').join(', ') })}</div>` : ''}${cacheDirRow()}`;
   cacheDirStatus();
 }
@@ -974,7 +985,7 @@ async function cfgInstance() {
 async function cfgPorts() {
   const c = W.cfg, el = $('ic-ports'); if (!el) return;
   el.innerHTML = `<span class="muted">${t('s.checking')}</span>`;
-  const r = await api('/ports/check', { instance: c.instance, ports: Object.fromEntries(PORT_FIELDS.map(([k]) => [k, c[k]])) });
+  const r = await api('/ports/check', { instance: c.instance, profiles: [c.docxtractor && 'docxtractor', c.explorer && 'explorer', c.cloudbeaver && 'cloudbeaver'].filter(Boolean).join(','), ports: Object.fromEntries(PORT_FIELDS.map(([k]) => [k, c[k]])) });
   if (!r.ok) { el.innerHTML = `<span class="tbad">${esc(r.error)}</span>`; return; }
   if (!r.conflicts.length && !r.duplicates.length) { el.innerHTML = `<span class="tok">✓ ${t('ic.portsFree')}</span>`; return; }
   el.innerHTML = `<p class="twarn"><b>${t('ic.conflict')}</b></p><ul>${r.conflicts.map(x => `<li>${x.port} (${esc(x.key.replace('PORT_', ''))}) — ${esc(x.by)}</li>`).join('')}${r.duplicates.map(k => `<li>${esc(k)}: ${t('ic.dup')}</li>`).join('')}</ul>
@@ -998,6 +1009,14 @@ async function runInstall() {
   body.COMPOSE_PROFILES = [c.as && 'as', c.flows && 'flows', c.pgadmin && 'pgadmin', c.docxtractor && 'docxtractor', c.explorer && 'explorer', c.cloudbeaver && 'cloudbeaver'].filter(Boolean).join(',') || 'none';
   if (c.docxtractor) body.MSSQL_ACCEPT_EULA = 'Y';   // the option's label says it accepts the EULA
   body.ELO_DISPLAY_NAME = c.ELO_DISPLAY_NAME || c.REPO; body.fresh = c.fresh;
+  // A taken port would only show up at the end of the installation: stop here instead.
+  const pc = await api('/ports/check', { instance: c.instance, profiles: body.COMPOSE_PROFILES, ports: Object.fromEntries(PORT_FIELDS.map(([k]) => [k, c[k]])) });
+  if (pc.ok && pc.conflicts.length) {
+    $('inst').hidden = false;
+    $('live').innerHTML = `<p class="tbad">${esc(t('ic.conflict'))}</p><ul>${pc.conflicts.map(x => `<li>${x.port} (${esc(x.key.replace('PORT_', ''))}) — ${esc(x.by)}</li>`).join('')}</ul>${pc.suggestion
+      ? `<button class="btn small primary" onclick='Object.assign(W.cfg, ${JSON.stringify(pc.suggestion)});install();runInstall()'>${esc(t('ic.suggest'))}: ${Object.values(pc.suggestion).join(' / ')}</button>` : ''}`;
+    return;
+  }
   body.instance = c.instance || 'elo'; body.wslMemGB = W.isWindows && ['wsl', 'desktop'].includes(W.target) ? c.wslMemGB : null; body.wslRestart = c.wslRestart;
   // The IX URL follows the instance's server port unless the user typed one.
   if (!body.IX_URL_PUBLIC && c.PORT_SERVER !== 9090) body.IX_URL_PUBLIC = `http://localhost:${c.PORT_SERVER}/${c.REPO}/ix`;

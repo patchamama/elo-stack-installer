@@ -106,6 +106,12 @@ operational ~2 min after start; `.pk` license downloaded by `ix-setup`; Index Se
 administrator login OK (EULA on first login). The Web Client is blocked when the license has no Web Client server/user
 licenses (`Missing Webclient Server License`). Memory in use ~10.8 GB.
 
+### New in 0.6.1
+
+- **Apple Silicon:** converted arm64 images kept in `<image cache folder>_arm64` (or `<cache>/arm64`, or `ELO_ARM64_DIR`) are loaded instead of built. The converter uses the same Java major version as ELO's image.
+- Step 3 says which cached versions would run emulated and can convert them before installing.
+- Installing stops on a taken port, including those of the optional tools.
+
 ### New in 0.6.0
 
 - **Versions** column next to every service link in Administration.

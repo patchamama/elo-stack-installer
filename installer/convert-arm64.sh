@@ -11,16 +11,19 @@ docker image inspect "$SRC" >/dev/null 2>&1 || docker pull -q --platform linux/a
 PROBE=$(docker run --rm --platform linux/amd64 -u 0 --entrypoint sh "$SRC" -c '
   [ -d /opt/ABBYY ] && echo UNSUPPORTED
   for f in /*.sh; do [ ! -f "$f" ] || echo "ROOTFILE $f"; done
+  for j in /opt/openjdk/bin/java /opt/openjdk/*/bin/java; do [ ! -x "$j" ] || "$j" -version 2>&1; done | sed -n "s/.*version \"\([0-9]*\).*/JAVA \1/p"
   echo "PACKAGES $(awk -F: "/^P:/{printf \"%s \", \$2}" /lib/apk/db/installed)"') || { echo "ERROR: cannot read $SRC"; exit 1; }
 case "$PROBE" in *UNSUPPORTED*) echo "ERROR: $SRC needs x86 native libraries (ABBYY OCR engine): keep the original image"; exit 3 ;; esac
 PACKAGES=$(echo "$PROBE" | sed -n 's/^PACKAGES //p')
 ROOTFILES=$(echo "$PROBE" | sed -n 's/^ROOTFILE //p')
+# The arm64 runtime has the same major version as the Java of ELO's image.
+JAVA=$(echo "$PROBE" | sed -n 's/^JAVA //p' | head -1); JAVA=${JAVA:-21}
 inspect() { docker image inspect -f "$1" "$SRC"; }
 DIR=$(mktemp -d "${TMPDIR:-/tmp}/elo-arm64-XXXXXX"); trap 'rm -rf "$DIR"' EXIT
 {
   cat <<DOCKERFILE
 FROM --platform=linux/amd64 $SRC AS elo
-FROM --platform=linux/arm64 eclipse-temurin:21-jre AS java
+FROM --platform=linux/arm64 eclipse-temurin:$JAVA-jre AS java
 FROM --platform=linux/arm64 cgr.dev/chainguard/wolfi-base
 # The same packages as ELO's image; those only ELO's own repository has are copied below.
 RUN for p in $PACKAGES; do apk add --no-cache \$p >/dev/null 2>&1 || echo "not in the public repository: \$p"; done

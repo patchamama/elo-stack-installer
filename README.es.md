@@ -77,6 +77,12 @@ node tools/inventory-md.js inventory.json elo-docker-list.md --readme README.md
 | Web Client | bloqueado si la licencia no incluye licencias de servidor/usuario del Web Client (`Missing Webclient Server License`) |
 | Memoria en uso | ~10,8 GB (search 4,8 GB, tr2 2,2 GB, server 1,5 GB, as 1 GB, flows ~1,3 GB) |
 
+### Novedades en 0.6.1
+
+- **Apple Silicon:** las imágenes arm64 guardadas en `<carpeta de caché>_arm64` (o `<caché>/arm64`, o `ELO_ARM64_DIR`) se cargan en vez de construirse. El conversor usa la misma versión mayor de Java que la imagen de ELO.
+- El paso 3 indica qué versiones en caché correrían emuladas y permite convertirlas antes de instalar.
+- La instalación se detiene si un puerto está ocupado, incluidos los de las herramientas opcionales.
+
 ### Novedades en 0.6.0
 
 - Columna de **versiones** junto a cada enlace de servicio en Administración.

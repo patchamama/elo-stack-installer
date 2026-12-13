@@ -9,7 +9,7 @@ const net = require('net');
 const x = require('./exec');
 const { inventory, fetchCliSecret } = require('../tools/registry-inventory');
 const { acceptEula, webClientCheck } = require('./eula');
-const { serviceUrls, testUrls, parseArm64, usersAndGroups, serviceVersions, toolCredentials, javaClientApp } = require('./services');
+const { serviceUrls, testUrls, parseArm64, usersAndGroups, serviceVersions, toolCredentials, javaClientApp, arm64Versions, toolPorts } = require('./services');
 
 const WANTED_PORT = Number(process.env.ELO_INSTALLER_PORT) || 3200;
 let PORT = WANTED_PORT;
@@ -400,7 +400,7 @@ const STD_PORTS = { PORT_SERVER: 9090, PORT_AS: 9060, PORT_FLOWS: 9010, PORT_SEA
 // Ports published by the instance's own containers are no conflict (it is reinstalled over them).
 // Conflicts come from programs/containers using a port now and from the ports configured for the OTHER instances
 // (also while they are stopped: starting both later would clash).
-async function portCheck(inst, ports) {
+async function portCheck(inst, ports, profiles) {
   await x.detect();
   const out = await x.sh(`echo "__L__"; ss -ltnH 2>/dev/null | awk '{n=split($4,a,":"); print a[n]}' | sort -un; echo "__D__"; docker ps --format '{{.Names}}|{{.Ports}}' 2>/dev/null`, 60);
   const used = new Map();    // port → owner
@@ -412,16 +412,17 @@ async function portCheck(inst, ports) {
   const own = owner => typeof owner === 'string' && owner.startsWith(inst + '-');
   const conflict = p => used.has(p) && !own(used.get(p));
   const conflicts = PORT_KEYS.filter(k => conflict(ports[k])).map(k => ({ key: k, port: ports[k], by: used.get(ports[k]) }));
+  for (const [key, port] of Object.entries(toolPorts(profiles, ports.PORT_SERVER))) if (conflict(port)) conflicts.push({ key, port, by: used.get(port) });
   const duplicates = PORT_KEYS.filter((k, i) => PORT_KEYS.findIndex(j => ports[j] === ports[k]) !== i);
   let suggestion = null;
   if (conflicts.length || duplicates.length) for (let off = 100; off < 5000 && !suggestion; off += 100) {
     const s = Object.fromEntries(PORT_KEYS.map(k => [k, ports[k] + off]));
-    if (PORT_KEYS.every(k => s[k] < 65535 && !conflict(s[k]))) suggestion = s;
+    if (PORT_KEYS.every(k => s[k] < 65535 && !conflict(s[k])) && !Object.values(toolPorts(profiles, s.PORT_SERVER)).some(conflict)) suggestion = s;
   }
   return { instance: inst, conflicts, duplicates, suggestion };
 }
 const portsOfBody = b => Object.fromEntries(PORT_KEYS.map(k => [k, Number(b?.[k]) || STD_PORTS[k]]));
-app.post('/api/ports/check', wrap(async req => ({ ok: true, ...(await portCheck(instOf(req.body?.instance), portsOfBody(req.body?.ports))) })));
+app.post('/api/ports/check', wrap(async req => ({ ok: true, ...(await portCheck(instOf(req.body?.instance), portsOfBody(req.body?.ports), req.body?.profiles)) })));
 // Change the host ports of an existing instance (env file); it takes effect at the next start.
 app.post('/api/instances/ports', wrap(async req => {
   const inst = instOf(req.body?.name), p = portsOfBody(req.body?.ports);
@@ -929,16 +930,18 @@ echo "__STEP__ Applying ${lic} (re-running ix-setup)"; bash $E license ${x.shq(l
 echo "__STEP__ Done"`);
 }));
 
+// Converted images: "<cache folder>_arm64" when it exists, else <cache folder>/arm64 (same rule as elo.sh).
+const armDir = () => { const c = cacheDir().replace(/\/+$/, ''); return fs.existsSync(`${c}_arm64`) ? `${c}_arm64` : `${c}/arm64`; };
 // ── Tools: native arm64 copies of the images (Apple Silicon), or the originals under Rosetta ─────────────────
 app.get('/api/arm64', wrap(async () => {
   if (process.arch !== 'arm64') return { ok: true, supported: false };
   const instance = curInstance(), st = parseArm64(await elo('arm64 status', {}, 120));
-  return { ok: true, supported: true, instance, folder: cacheDir() + '/arm64', rosetta: dockerDesktopSettings()?.usevirtualizationframeworkrosetta === true, ...st };
+  return { ok: true, supported: true, instance, folder: armDir(), rosetta: dockerDesktopSettings()?.usevirtualizationframeworkrosetta === true, ...st };
 }));
 app.post('/api/arm64', wrap(async req => {
   const action = req.body?.action;
   if (!['on', 'off', 'convert'].includes(action)) throw new Error('unknown action');
-  const folder = req.body?.folder ? cacheDirFrom(encodeURIComponent(req.body.folder)) : cacheDir() + '/arm64';
+  const folder = req.body?.folder ? cacheDirFrom(encodeURIComponent(req.body.folder)) : armDir();
   if (!folder) throw new Error('the folder must be an absolute path');
   await x.detect();
   const run = action === 'convert' ? `bash $E arm64 convert ${x.shq(folder)}`
@@ -951,6 +954,34 @@ echo "__STEP__ Done"`);
 
 // ── ELO Java Client of this computer ─────────────────────────────────────────
 // Opening a program is only for this computer; in a container nothing is opened, only the command is answered.
+// Which cached versions already have native arm64 images, and converting one before installing it.
+async function cachedArm64() {
+  const loc = await localImages(), byTag = {}, refs = new Set([...Object.keys(loc.docker), ...loc.tars.map(t => t.ref)]);
+  for (const ref of refs) { const m = /^registry\.elo\.com\/eck-services\/([^:]+):(v\d+-[\w.-]+)$/.exec(ref); if (m) (byTag[m[2]] ||= {})[m[1]] = m[2]; }
+  const out = await x.sh(`docker images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null | grep '^elo-local/.*-arm64:'; ls ${x.shq(armDir())} 2>/dev/null; true`, 60);
+  const available = new Set();
+  for (const l of out.split('\n').map(s => s.trim())) { const m = /^(?:elo-local\/)?([a-z0-9-]+)-arm64[:_](.+?)(?:\.tar)?$/.exec(l); if (m) available.add(`${m[1]}:${m[2]}`); }
+  // Versions are named after their server image; a manifest tells the tags of the other services.
+  const versions = Object.keys(byTag).filter(tag => byTag[tag].server).sort().map(tag => {
+    let services = byTag[tag];
+    try { const m = JSON.parse(fs.readFileSync(`${cacheDir()}/manifest-${tag}.json`, 'utf8')); services = Object.fromEntries(m.images.map(i => /eck-services\/([^:]+):(.+)$/.exec(i.ref)).filter(Boolean).map(r => [r[1], r[2]])); } catch {}
+    return { tag, services };
+  });
+  return arm64Versions(versions, available);
+}
+app.get('/api/arm64/versions', wrap(async () => (process.arch !== 'arm64' ? { ok: true, supported: false, versions: [] }
+  : { ok: true, supported: true, folder: armDir(), versions: await cachedArm64() })));
+app.post('/api/arm64/version', wrap(async req => {
+  if (process.arch !== 'arm64') throw new Error('arm64 computers only');
+  const v = (await cachedArm64()).find(e => e.tag === req.body?.tag);
+  if (!v || v.state === 'unsupported') throw new Error('this version cannot be converted');
+  const env = Object.entries(v.services).map(([s, t]) => `ELO_TAG_${s.toUpperCase().replace(/-/g, '_')}=${x.shq(t)}`).join(' ');
+  // A name without installation: only the versions given here are used, no stack is touched.
+  return x.startJob('arm64', `set -e; export ELO_DIR=${x.shq(x.eloDir())} ELO_INSTANCE=armconvert ELO_TAG=${x.shq(v.tag)} ${env}; ${cacheEnv()}E=$(mktemp /tmp/elo-XXXXXX); tr -d '\\r' < "$ELO_DIR/elo.sh" > $E
+echo "__STEP__ Converting ELO ${v.tag} to arm64"; bash $E arm64 convert ${x.shq(armDir())}
+echo "__DONE__"`);
+}));
+
 app.post('/api/javaclient/open', (req, res, next) => (fs.existsSync('/.dockerenv') ? next() : terminals.localOnly(req, res, next)), wrap(async () => {
   const e = await readEnv().catch(() => null), major = /^v(\d+)/.exec(e?.ELO_TAG || '')?.[1];
   // In a container the client is on the host: on Apple Silicon (arm64 container) the command to run there is shown.

@@ -66,6 +66,24 @@ function javaClientApp(folders, major) {
   return clients.find(f => f === `ELOClient ${major}`) || clients.pop();
 }
 
+// Cached versions and their native arm64 state. available: "service:tag" already converted (in Docker or as a tar).
+// ELO 21 images are built differently and cannot be converted.
+const ARM_SERVICES = ['server', 'ix-setup', 'ix-import', 'as', 'flows', 'flows-worker'];
+function arm64Versions(versions, available) {
+  return versions.map(({ tag, services }) => {
+    if (Number(/^v(\d+)-/.exec(tag)?.[1]) < 23) return { tag, services, state: 'unsupported', missing: [] };
+    const missing = ARM_SERVICES.filter(s => services[s] && !available.has(`${s}:${services[s]}`));
+    return { tag, services, state: missing.length ? 'convertible' : 'ready', missing };
+  });
+}
+
+// Host ports of the enabled optional tools (same offsets as elo.sh).
+function toolPorts(profiles, server) {
+  const on = p => String(profiles || '').split(',').includes(p), off = (server || 9090) - 9090;
+  return { ...(on('docxtractor') ? { DocXtractor: 5200 + off, 'SQL Server': 1433 + off } : {}),
+    ...(on('explorer') ? { Explorer: 5100 + off } : {}), ...(on('cloudbeaver') ? { CloudBeaver: 5160 + off } : {}) };
+}
+
 // What runs behind each link: {link name: version text}. containers: [{service, image}], probe: "name value" lines.
 function serviceVersions({ containers, probe = [], installer }) {
   const tag = service => { const i = containers.find(c => c.service === service)?.image || ''; return /:([^/:]+)$/.exec(i)?.[1] || ''; };
@@ -85,4 +103,4 @@ function serviceVersions({ containers, probe = [], installer }) {
   return Object.fromEntries(Object.entries(all).filter(([, v]) => v));
 }
 
-module.exports = { serviceUrls, testUrls, parseArm64, usersAndGroups, serviceVersions, toolCredentials, javaClientApp };
+module.exports = { serviceUrls, testUrls, parseArm64, usersAndGroups, serviceVersions, toolCredentials, javaClientApp, arm64Versions, toolPorts };

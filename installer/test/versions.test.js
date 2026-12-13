@@ -37,3 +37,17 @@ test('the Java Client of the stack version is chosen, else the newest', () => {
   assert.strictEqual(javaClientApp(['ELOClient 25', 'ELOClient 23'], '21'), 'ELOClient 25');
   assert.strictEqual(javaClientApp(['Other.app'], '23'), undefined);
 });
+
+test('a cached version says whether it can run natively on arm64', () => {
+  const { arm64Versions } = require('../services');
+  const all = tag => Object.fromEntries(['server', 'ix-setup', 'ix-import', 'as', 'flows', 'flows-worker'].map(s => [s, tag]));
+  const r = arm64Versions([{ tag: 'v23-6.6', services: all('v23-6.6') }, { tag: 'v25-1.0', services: { server: 'v25-1.0', as: 'v25-1.1' } }, { tag: 'v21-4.4', services: all('v21-4.4') }],
+    new Set(Object.entries(all('v23-6.6')).map(([s, t]) => `${s}:${t}`).concat('server:v25-1.0')));
+  assert.deepStrictEqual(r.map(v => [v.tag, v.state, v.missing]), [['v23-6.6', 'ready', []], ['v25-1.0', 'convertible', ['as']], ['v21-4.4', 'unsupported', []]]);
+});
+
+test('the ports of the optional tools move with the server port', () => {
+  const { toolPorts } = require('../services');
+  assert.deepStrictEqual(toolPorts('as,docxtractor,explorer,cloudbeaver', 9290), { DocXtractor: 5400, 'SQL Server': 1633, Explorer: 5300, CloudBeaver: 5360 });
+  assert.deepStrictEqual(toolPorts('as,flows', 9090), {});
+});

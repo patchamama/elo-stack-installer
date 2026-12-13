@@ -57,8 +57,16 @@ if [ "$INST" = elo ]; then ARM_OVERRIDE=arm64.override.yml; else ARM_OVERRIDE=in
 if [ -f "$ARM_OVERRIDE" ]; then export COMPOSE_FILE="docker-compose.yml:$ARM_OVERRIDE"; fi
 
 env_value() { grep -s "^$1=" "$ENVF" | cut -d= -f2-; }
+# Converted images kept as tar files: ELO_ARM64_DIR, else "<cache folder>_arm64" when it exists, else <cache folder>/arm64.
+ARM_DIR=${ELO_ARM64_DIR:-}
+if [ -z "$ARM_DIR" ]; then if [ -d "${CACHE%/}_arm64" ]; then ARM_DIR=${CACHE%/}_arm64; else ARM_DIR=${CACHE%/}/arm64; fi; fi
+arm_load() { # <image> <tar name>: true when the image is in Docker, loading it from ARM_DIR if needed
+  docker image inspect "$1" >/dev/null 2>&1 && return 0
+  [ -f "$ARM_DIR/$2" ] || return 1
+  echo "cache   $1 (docker load $ARM_DIR/$2)"; docker load -q -i "$ARM_DIR/$2" >/dev/null
+}
 arm_tag() { # <service>: the image tag this stack uses for it
-  local var t; var=ELO_TAG_$(echo "$1" | tr 'a-z-' 'A-Z_'); t=$(env_value "$var"); [ -n "$t" ] || t=$(env_value ELO_TAG)
+  local var t; var=ELO_TAG_$(echo "$1" | tr 'a-z-' 'A-Z_'); t=$(env_value "$var"); [ -n "$t" ] || t=${!var:-}; [ -n "$t" ] || t=$(env_value ELO_TAG)
   echo "${t:-${ELO_TAG:-}}"
 }
 arm_status() {
@@ -66,10 +74,14 @@ arm_status() {
   [ -f "$ARM_OVERRIDE" ] && echo "__ARM64_MODE__ native" || echo "__ARM64_MODE__ rosetta"
   for svc in $ARM_SERVICES; do
     t=$(arm_tag "$svc"); [ -n "$t" ] || { echo "ERROR: no ELO version yet: install first or set ELO_TAG"; return 1; }
-    state=original; docker image inspect "elo-local/$svc-arm64:$t" >/dev/null 2>&1 && state=converted
+    state=original; { docker image inspect "elo-local/$svc-arm64:$t" >/dev/null 2>&1 || [ -f "$ARM_DIR/$svc-arm64_$t.tar" ]; } && state=converted
     echo "__ARM64__ $svc $state registry.elo.com/eck-services/$svc:$t"
   done
   echo "__ARM64__ tr2 unsupported registry.elo.com/eck-services/tr2:$(arm_tag tr2)"
+}
+arm_source() { # <ELO image>: load the original from the cache folder, so that it is not downloaded again
+  local tar; tar="$CACHE/$(echo "$1" | tr '/:' '~@').tar"
+  docker image inspect "$1" >/dev/null 2>&1 || [ ! -f "$tar" ] || docker load -q -i "$tar" >/dev/null
 }
 arm_convert() { # [folder for copies of the converted images]
   local svc t n=0 total tag
@@ -78,8 +90,9 @@ arm_convert() { # [folder for copies of the converted images]
   for svc in $ARM_SERVICES; do
     t=$(arm_tag "$svc"); [ -n "$t" ] || { echo "ERROR: no ELO version yet: install first or set ELO_TAG"; return 1; }
     tag=elo-local/$svc-arm64:$t; n=$((n+1)); echo "__PROGRESS__ $n/$total $svc"
-    docker image inspect "$tag" >/dev/null 2>&1 || sh installer/convert-arm64.sh "registry.elo.com/eck-services/$svc:$t" "$tag"
-    if [ -n "${1:-}" ]; then
+    arm_load "$tag" "$svc-arm64_$t.tar" || arm_source "registry.elo.com/eck-services/$svc:$t"
+    arm_load "$tag" "$svc-arm64_$t.tar" || sh installer/convert-arm64.sh "registry.elo.com/eck-services/$svc:$t" "$tag"
+    if [ -n "${1:-}" ] && [ ! -f "$1/$svc-arm64_$t.tar" ]; then
       docker save "$tag" -o "$1/$svc-arm64_$t.tar.part"; mv "$1/$svc-arm64_$t.tar.part" "$1/$svc-arm64_$t.tar"; echo "saved $1/$svc-arm64_$t.tar"
     fi
   done
@@ -263,7 +276,7 @@ native_search() {
   case "$(uname -m)" in arm64|aarch64) ;; *) return 0 ;; esac
   local tag; tag=$(grep -s '^ELO_SEARCH_TAG=' "$ENVF" | cut -d= -f2)
   local img="elo-local/search-arm64:$tag"
-  docker image inspect "$img" >/dev/null 2>&1 || bash installer/search-arm64.sh "registry.elo.com/eck-services/search:$tag" "$img"
+  arm_load "$img" "search-arm64_$tag.tar" || bash installer/search-arm64.sh "registry.elo.com/eck-services/search:$tag" "$img"
   export ELO_SEARCH_IMAGE="$img" ELO_SEARCH_PLATFORM=linux/arm64
 }
 
