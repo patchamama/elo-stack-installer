@@ -15,7 +15,7 @@ Branch feat/search-samples-and-tools · delivery: ask before push · tests: `cd 
 - T2 S2 CloudBeaver without sign-in — inline — done (verified on elo23a: no login, both connections)
 - T3 S3,S4,S5 search page: sample upload and new look — inline — done (16 samples filed and detected on elo23a)
 - T4 S6 v21 (Debian) arm64 conversion — inline — done (7 images built and saved; not run as a stack)
-- T5 S7 answer — inline — pending
+- T5 S7 answer — inline — done (answered in chat)
 
 ## Log
 - L1 (2026-12-13) "hazlo, y has la conversión de v21, por otro lado, mejora en la parte de test [...]" (quoted in S1-S7). "hazlo" approved stopping the failed elo23 containers: done, data kept.
