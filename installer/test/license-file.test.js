@@ -25,3 +25,9 @@ test('each ELO version gets a license made for it', () => {
   assert.strictEqual(chosen('v25-0.30.1', { 'elo-license.lic': lic23 }), '');
   assert.strictEqual(chosen('v23-6.6', { 'elo-license.lic': lic25 }), '');
 });
+
+test('the installer leaves the choice of the license to elo.sh', () => {
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  assert.doesNotMatch(server, /LICENSE_FILE/, 'the install must not force a license file');
+  assert.doesNotMatch(server, /bash \$E license \$\{/, 'applying a license must not name a file');
+});

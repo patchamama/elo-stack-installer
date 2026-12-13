@@ -106,6 +106,10 @@ operational ~2 min after start; `.pk` license downloaded by `ix-setup`; Index Se
 administrator login OK (EULA on first login). The Web Client is blocked when the license has no Web Client server/user
 licenses (`Missing Webclient Server License`). Memory in use ~10.8 GB.
 
+### New in 0.9.5
+
+- Fixed: the installer still forced the ELO 23 license file on ELO 25 installations; `elo.sh` now always chooses the license.
+
 ### New in 0.9.4
 
 - ELO 25 no longer takes an ELO 23 license file (it stopped with "Invalid license"); the private key uploaded in the License step is now used.

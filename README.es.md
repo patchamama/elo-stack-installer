@@ -77,6 +77,10 @@ node tools/inventory-md.js inventory.json elo-docker-list.md --readme README.md
 | Web Client | bloqueado si la licencia no incluye licencias de servidor/usuario del Web Client (`Missing Webclient Server License`) |
 | Memoria en uso | ~10,8 GB (search 4,8 GB, tr2 2,2 GB, server 1,5 GB, as 1 GB, flows ~1,3 GB) |
 
+### Novedades en 0.9.5
+
+- Corregido: el instalador todavía imponía el archivo de licencia de ELO 23 en instalaciones de ELO 25; ahora la licencia siempre la elige `elo.sh`.
+
 ### Novedades en 0.9.4
 
 - ELO 25 ya no toma un archivo de licencia de ELO 23 (se detenía con "Invalid license"); ahora se usa la clave privada subida en el paso de licencia.

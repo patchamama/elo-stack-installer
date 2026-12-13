@@ -458,12 +458,7 @@ async function applyWslLimit(gb, restart) {
 app.post('/api/install', wrap(async req => {
   const c = req.body || {};
   const inst = INST_RE.test(c.instance || '') ? c.instance : 'elo';
-  const v23 = /^v(2[0-3])-/.test(c.ELO_TAG || '');
-  // ELO 23 and older: elo.sh takes the ELO_23*.txt license; ELO 25: the uploaded license or the private key.
-  const lic = v23 ? (fs.readdirSync(ELO).some(f => /^ELO_23.*\.txt$/.test(f)) ? '' : fs.existsSync(path.join(ELO, 'elo-license.lic')) ? 'elo-license.lic' : '') : fs.existsSync(path.join(ELO, 'elo-license.lic')) ? 'elo-license.lic'
-    : fs.existsSync(path.join(ELO, 'uploaded-license.pk')) ? 'uploaded-license.pk' : '';
-  const env = Object.fromEntries(SETTINGS.map(k => [k, c[k]]));
-  if (lic) env.LICENSE_FILE = lic;
+  const env = Object.fromEntries(SETTINGS.map(k => [k, c[k]]));   // which license fits the version is elo.sh's job
   await x.detect();
   // WSL memory for this stack (the limit is per WSL VM, shared by all instances in it).
   let memNote = '';
@@ -928,10 +923,10 @@ app.post('/api/container', wrap(async req => {
 // ── License update on an existing installation ──────────────────────────────
 app.post('/api/license/apply', wrap(async () => {
   const lic = ['elo-license.lic', 'uploaded-license.pk'].find(f => fs.existsSync(path.join(ELO, f)));
-  if (!lic) throw new Error('upload a license first');
+  if (!lic) throw new Error('upload a license first');   // elo.sh picks the one made for the installed version
   await x.detect(); await x.deployRemote();
   return x.startJob('license', `export ELO_DIR=${x.shq(x.eloDir())} ELO_INSTANCE=${curInstance()}; E=$(mktemp /tmp/elo-XXXXXX); tr -d '\\r' < "$ELO_DIR/elo.sh" > $E
-echo "__STEP__ Applying ${lic} (re-running ix-setup)"; bash $E license ${x.shq(lic)}
+echo "__STEP__ Applying the license (re-running ix-setup)"; bash $E license
 echo "__STEP__ Done"`);
 }));
 
