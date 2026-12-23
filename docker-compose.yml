@@ -66,7 +66,8 @@ services:
     image: registry.elo.com/eck-services/ix-import:${ELO_TAG_IX_IMPORT:-${ELO_TAG}}
     container_name: ${ELO_INSTANCE:-elo}-ix-import
     environment:
-      <<: *auth
+      # without the IX URLs it looks for a repository called "repository" and retries forever
+      <<: [*auth, *ixurls]
       AUTH_ADMIN_PASSWORD: ${AUTH_ADMIN_PASSWORD}
   # Optional services: enabled through COMPOSE_PROFILES in .env (default "as,flows").
   as:

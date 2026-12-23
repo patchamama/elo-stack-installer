@@ -123,6 +123,10 @@ make_env() {
     command -v htpasswd >/dev/null || apt-get install -y -qq apache2-utils >/dev/null
     # search needs the service password also as bcrypt; "$" doubled for docker compose interpolation.
     local bc; bc=$(htpasswd -nbBC 4 x "$svc" | cut -d: -f2 | sed 's/\$/$$/g')
+    # the display name is also the Indexserver application path: another value breaks Web Client, ELOwf and Admin Console
+    if [ -n "${ELO_DISPLAY_NAME:-}" ] && [ "$ELO_DISPLAY_NAME" != "$repo" ]; then
+      echo "ERROR: ELO_DISPLAY_NAME must be the repository name ($repo); leave it empty." >&2; exit 1
+    fi
     cat > "$ENVF" <<EOF
 ELO_INSTANCE=$INST
 PORT_SERVER=${PORT_SERVER:-9090}
@@ -415,6 +419,10 @@ case "$cmd" in
            [ ! -f "$ARM_OVERRIDE" ] || arm_on   # native mode follows the installed version
            if [ $# -gt 0 ]; then docker compose up -d --no-deps "$@"; else docker compose up -d; fi ;;
   status)  REPO=$(grep -h '^REPO=' "$ENVF" | cut -d= -f2-); PORT_SERVER=$(grep -h '^PORT_SERVER=' "$ENVF" | cut -d= -f2-)   # not sourced: values may hold spaces
+           # a licence without WEBCLIENT starts fine, but the Web Client answers "No license detected"
+           if docker logs "$INST-server" 2>&1 | grep -q -i 'Missing Webclient'; then
+             echo "WARNING: the licence has no Web Client. Upload one with WEBCLIENT: bash elo.sh license <file>"
+           fi
            docker compose ps -a --format 'table {{.Name}}\t{{.State}}\t{{.Status}}'
            echo "Web Client:    http://localhost:${PORT_SERVER:-9090}/$REPO/plugin/de.elo.ix.plugin.proxy/web/"
            echo "Admin Console: http://localhost:${PORT_SERVER:-9090}/$REPO/plugin/de.elo.ix.plugin.proxy/ac/" ;;
