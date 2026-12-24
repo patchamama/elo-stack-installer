@@ -75,7 +75,9 @@ services:
     container_name: ${ELO_INSTANCE:-elo}-as
     restart: unless-stopped
     profiles: [as]
-    environment: *auth
+    # as, flows and flows-worker need the repository name too, else they look for one called "repository"
+    environment:
+      <<: [*auth, *ixurls]
     ports: ["${PORT_AS:-9060}:9090"]
   search:
     # Apple Silicon: elo.sh builds a native arm64 copy (Elasticsearch does not start under amd64 emulation).
@@ -99,7 +101,7 @@ services:
     restart: unless-stopped
     profiles: [flows]
     environment:
-      <<: *auth
+      <<: [*auth, *ixurls]
       AUTH_ADMIN_PASSWORD: ${AUTH_ADMIN_PASSWORD}
     ports: ["${PORT_FLOWS:-9010}:9090"]
     volumes:
@@ -111,7 +113,7 @@ services:
     restart: unless-stopped
     profiles: [flows]
     environment:
-      <<: *auth
+      <<: [*auth, *ixurls]
       AUTH_KARAF_PASSWORD: ${AUTH_KARAF_PASSWORD}
       FLOWS_WORKER_HOST: flows-worker
     volumes:
